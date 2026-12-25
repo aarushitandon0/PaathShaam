@@ -1,0 +1,49 @@
+{
+  "_comment": [
+    "Which textbook PDF is which. The PDFs themselves are not in git (see",
+    ".gitignore): drop them in this folder and point 'file' at them.",
+    "",
+    "first_printed_page is the page number PRINTED on the first page of the PDF.",
+    "A full-book scan that starts at printed page 1 leaves it at 1. A chapter",
+    "PDF downloaded from ncert.nic.in whose first page is printed '28' sets it",
+    "to 28, so 'page 32' still means the page the teacher and the child see.",
+    "",
+    "aliases are what the teacher might actually say. Matching ignores case,",
+    "spaces and punctuation, so 'class 3 hindi' and 'Class-3 Hindi' both hit."
+  ],
+  "books": [
+    {
+      "id": "class3-hindi",
+      "name": "Class 3 Hindi",
+      "class_number": 3,
+      "subject": "Hindi",
+      "book_title": "Rimjhim",
+      "language_code": "hi-IN",
+      "file": "class3-hindi-rimjhim.pdf",
+      "first_printed_page": 1,
+      "aliases": [
+        "class 3 hindi",
+        "kaksha 3 hindi",
+        "कक्षा 3 हिंदी",
+        "rimjhim",
+        "रिमझिम"
+      ]
+    },
+    {
+      "id": "class3-marathi",
+      "name": "Class 3 Marathi",
+      "class_number": 3,
+      "subject": "Marathi",
+      "book_title": "Balbharati",
+      "language_code": "mr-IN",
+      "file": "class3-marathi-balbharati.pdf",
+      "first_printed_page": 1,
+      "aliases": [
+        "class 3 marathi",
+        "इयत्ता 3 मराठी",
+        "balbharati",
+        "बालभारती"
+      ]
+    }
+  ]
+}

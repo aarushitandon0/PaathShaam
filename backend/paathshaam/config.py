@@ -7,6 +7,7 @@ never written to a log, an error message or the JSON output.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any
@@ -123,6 +124,21 @@ class ScoringConfig:
     batch_poll_seconds: float = 5.0
     #: Seconds to wait for a batch job before giving up on it.
     batch_timeout_seconds: float = 900.0
+    #: Document AI's Parse model.  The docs accept only ``sarvam-vision-v1`` or
+    #: no model at all; anything else, "sarvam-vision" included, is a 400.
+    doc_ai_model: str = "sarvam-vision-v1"
+    #: Seconds between polls of a Document AI Parse job.
+    doc_ai_poll_seconds: float = 3.0
+    #: Seconds to wait for a Parse job before giving up on it.  One page is
+    #: usually read in well under a minute.
+    doc_ai_timeout_seconds: float = 180.0
+    #: The model that turns the teacher's sentence into a class and a page.
+    chat_model: str = "sarvam-105b"
+    #: Token budget for that reply.  Thinking mode is on by default on
+    #: sarvam-105b and its tokens count against this, so it is not tight.
+    chat_max_tokens: int = 1024
+    #: When the evening calls go out if the teacher does not say a time.
+    default_call_time: str = "19:00"
 
     @classmethod
     def from_env(cls) -> "ScoringConfig":
@@ -158,6 +174,25 @@ class ScoringConfig:
             batch_timeout_seconds=_env_float(
                 "PAATHSHAAM_BATCH_TIMEOUT_SECONDS", cls.batch_timeout_seconds
             ),
+            doc_ai_model=os.environ.get(
+                "PAATHSHAAM_DOC_AI_MODEL", cls.doc_ai_model
+            ).strip()
+            or cls.doc_ai_model,
+            doc_ai_poll_seconds=_env_float(
+                "PAATHSHAAM_DOC_AI_POLL_SECONDS", cls.doc_ai_poll_seconds
+            ),
+            doc_ai_timeout_seconds=_env_float(
+                "PAATHSHAAM_DOC_AI_TIMEOUT_SECONDS", cls.doc_ai_timeout_seconds
+            ),
+            chat_model=os.environ.get("PAATHSHAAM_CHAT_MODEL", cls.chat_model).strip()
+            or cls.chat_model,
+            chat_max_tokens=int(
+                _env_float("PAATHSHAAM_CHAT_MAX_TOKENS", cls.chat_max_tokens)
+            ),
+            default_call_time=os.environ.get(
+                "PAATHSHAAM_DEFAULT_CALL_TIME", cls.default_call_time
+            ).strip()
+            or cls.default_call_time,
         )
 
     def __post_init__(self) -> None:
@@ -175,6 +210,15 @@ class ScoringConfig:
             raise ValueError("batch_over_seconds must be greater than 0")
         if self.batch_poll_seconds <= 0 or self.batch_timeout_seconds <= 0:
             raise ValueError("the batch poll and timeout must be greater than 0")
+        if self.doc_ai_poll_seconds <= 0 or self.doc_ai_timeout_seconds <= 0:
+            raise ValueError("the Document AI poll and timeout must be greater than 0")
+        if self.chat_max_tokens <= 0:
+            raise ValueError("chat_max_tokens must be greater than 0")
+        if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", self.default_call_time):
+            raise ValueError(
+                f"default_call_time must be a 24-hour HH:MM time, got "
+                f"{self.default_call_time!r}"
+            )
 
     def as_dict(self) -> dict[str, Any]:
         """Thresholds as plain JSON-safe values, for the report."""

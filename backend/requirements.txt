@@ -18,6 +18,10 @@ numpy>=1.26
 scipy>=1.11
 soundfile>=0.12
 
+# Cutting one printed page out of a textbook PDF before sending it to
+# Document AI, which is billed per page and takes at most 20 pages a job.
+pypdf>=5.0
+
 # The API key comes from .env.
 python-dotenv>=1.0
 

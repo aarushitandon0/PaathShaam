@@ -11,6 +11,12 @@ venv/
 .mypy_cache/
 .ruff_cache/
 
+# Textbooks: NCERT and state-board PDFs are not ours to redistribute,
+# and the extracted pages are a cache.
+textbooks/*.pdf
+textbooks/*.zip
+textbooks/.cache/
+
 # Working files
 out/
 *.wav.8k.wav
@@ -26,3 +32,5 @@ recordings/
 # OS
 .DS_Store
 Thumbs.db
+textbooks/*.pdf
+textbooks/.cache/
