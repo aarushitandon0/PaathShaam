@@ -1,0 +1,131 @@
+/* Shared helpers for the three screens.
+ *
+ * No framework and no build step: the backend returns JSON, these functions
+ * fetch it and the page puts it in the DOM. Everything that comes back from the
+ * API is written with textContent rather than innerHTML, so a child's name or a
+ * textbook page can never be read as markup.
+ */
+
+/** The ?run= and ?child= on the current URL. */
+function params() {
+  return new URLSearchParams(location.search);
+}
+
+async function readError(response) {
+  let detail;
+  try {
+    const body = await response.json();
+    detail = body.detail ?? body;
+  } catch (err) {
+    detail = await response.text().catch(() => '');
+  }
+  if (detail && typeof detail === 'object') {
+    const parts = [detail.error, detail.hint].filter(Boolean);
+    if (detail.dashboard_steps) { parts.push(detail.dashboard_steps.join(' ')); }
+    if (parts.length) { return parts.join(' — '); }
+    return JSON.stringify(detail);
+  }
+  return String(detail || `${response.status} ${response.statusText}`);
+}
+
+async function getJSON(url) {
+  const response = await fetch(url);
+  if (!response.ok) { throw new Error(await readError(response)); }
+  return response.json();
+}
+
+async function postJSON(url, body) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
+  if (!response.ok) { throw new Error(await readError(response)); }
+  return response.json();
+}
+
+async function postForm(url, formData) {
+  const response = await fetch(url, { method: 'POST', body: formData });
+  if (!response.ok) { throw new Error(await readError(response)); }
+  return response.json();
+}
+
+/** Show the red banner at the top of the page. */
+function showError(title, err) {
+  const banner = document.getElementById('error');
+  if (!banner) { return; }
+  document.getElementById('error-title').textContent = title;
+  document.getElementById('error-body').textContent =
+    err && err.message ? err.message : String(err ?? '');
+  banner.hidden = false;
+  banner.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function hideError() {
+  const banner = document.getElementById('error');
+  if (banner) { banner.hidden = true; }
+}
+
+/** The demo-mode banner, on every screen that can be in demo mode. */
+function showDemoBanner(on) {
+  const banner = document.getElementById('demo-banner');
+  if (banner) { banner.hidden = !on; }
+}
+
+/** One <li> of a children list: a name, a pill, and the masked number. */
+function childListItem(child, { pill } = {}) {
+  const li = document.createElement('li');
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = child.name;
+  li.appendChild(name);
+
+  if (pill) {
+    const tag = document.createElement('span');
+    tag.className = 'pill';
+    tag.textContent = pill;
+    li.appendChild(tag);
+  }
+
+  const phone = document.createElement('span');
+  phone.className = 'phone';
+  phone.textContent = child.parent_phone_masked;
+  li.appendChild(phone);
+
+  if (child.why_not_called) {
+    const why = document.createElement('span');
+    why.className = 'why';
+    why.textContent = child.why_not_called;
+    li.appendChild(why);
+  }
+  return li;
+}
+
+/** A list of plain strings as <li> children of an element. */
+function fillList(element, items) {
+  element.innerHTML = '';
+  (items || []).forEach((text) => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    element.appendChild(li);
+  });
+  return (items || []).length;
+}
+
+/** Tonight's page with every word coloured, built from the scoring engine's
+ *  own statuses. Returns a <p class="passage"> ready to insert. */
+function renderScoredPassage(words) {
+  const passage = document.createElement('p');
+  passage.className = 'passage';
+  words.forEach((word, index) => {
+    if (index) { passage.appendChild(document.createTextNode(' ')); }
+    const span = document.createElement('span');
+    span.className = `w ${word.status}`;
+    span.textContent = word.word;
+    const heard = word.heard && word.heard !== word.word
+      ? `, heard "${word.heard}"` : '';
+    span.title = `${word.status}${heard}${word.reason ? ' — ' + word.reason : ''}`;
+    passage.appendChild(span);
+  });
+  return passage;
+}

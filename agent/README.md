@@ -135,6 +135,78 @@ result.
 
 ---
 
+## A whole class in one evening: campaigns
+
+`python -m paathshaam.call_one` places one call. The teacher's page places a
+class's worth, as a **campaign** with one **cohort** of that class's consented
+children, which is what makes Sarvam - not us - responsible for the dialling
+rate and for retrying a busy or unanswered line.
+
+Good news first: **this one is all API, no dashboard.** `POST
+/scheduling/v1/orgs/{org}/workspaces/{ws}/campaigns` creates it and `POST
+.../campaigns/{id}/cohorts/stream` fills it, both with the same `X-API-Key` and
+the same `SARVAM_*` settings the single call already needs. Nothing new goes in
+`.env` except `PAATHSHAAM_WEBHOOK_BASE`, and the agent, the connection and the
+committed version are the ones from steps 1 to 3 above.
+
+What Paathshaam asks for, and why:
+
+| Setting | Value | Why |
+|---|---|---|
+| `attempts_per_second` | `0.5` | A class is tens of children, not thousands. A whole village answering at once is worse than a minute's wait. |
+| `max_retries` | `2`, 30 minutes apart | PROJECT.md's 7:30 and 8 pm after a 7 pm call. |
+| `retry_on` | busy, no answer, failed, and calls under 25 seconds | A ten-second call is a phone picked up and put down, not a child reading a page. |
+| `allowed_schedule` | 18:00-20:30, `Asia/Kolkata`, every day | Nothing goes out before the evening meal or after a child's bedtime, whatever a server thinks the time is. |
+| `end_timestamp` | 3 hours after the start | The API requires between 120 seconds and 400 days; tonight's calling is over long before it. |
+
+### Three things in the docs that did not line up
+
+1. **The create-campaign page contradicts itself about the connection.** Its
+   field table types each entry of `connection_configs` as `{connection_id,
+   agent_phone_number}`; its own worked example on the same page sends
+   `{connection_id, phone_numbers: [...], weight}`. `campaign.py` sends **both**
+   spellings, since the keys are additive. If the first real campaign is
+   rejected, or picks the wrong number, drop whichever half it ignored.
+2. **A cohort's per-contact variables are `app_variables`, not
+   `agent_variables`.** An instant outbound call calls the very same thing
+   `agent_variables`. Same five names - `child_name`, `teacher_name`,
+   `school_name`, `page`, `passage_id` - under two different keys, so the agent
+   needs no second set of variables.
+3. **A campaign's webhook payload is not the instant-outbound one.** There is no
+   single `status` field: the call's outcome is `connectivity_status`, alongside
+   `completion_status`, `retry_attempt`, `campaign_id`, `cohort_id` and
+   `next_action_status`. That last one is what tells us Sarvam is going to try a
+   family again, which is how the teacher's list avoids saying "nobody answered"
+   at 7:05 for a call that connects at 7:30. `/call-webhook` accepts both
+   shapes and tells them apart by `connectivity_status`/`campaign_id`.
+
+### Two things to watch on the first real campaign
+
+- **A campaign has no documented "start now".** It is created in `scheduled`
+  status and starts itself when `start_timestamp` is reached. So approving at
+  7:05 pm for a 7:00 pm run leaves a campaign that has already missed its start.
+  Say a time that is still ahead, or re-plan.
+- **Ten concurrent campaigns per workspace**, counting active and scheduled
+  ones. One class per evening is nowhere near that; a stack of abandoned test
+  campaigns might be.
+
+### The webhook has to be reachable
+
+Set `PAATHSHAAM_WEBHOOK_BASE` to the public address of the server running
+`paathshaam.api`, and `PAATHSHAAM_WEBHOOK_TOKEN` to a secret of your own:
+
+```
+cloudflared tunnel --url http://localhost:8000
+# then in .env
+PAATHSHAAM_WEBHOOK_BASE=https://something.trycloudflare.com
+PAATHSHAAM_WEBHOOK_TOKEN=some-long-random-string
+```
+
+Without the base address the calls still go out, but nothing tells us when they
+finish and every reading stays "still waiting" on the morning list. The token is
+the only check available: the docs document `Sarvam-Signature` **only** for
+stored webhook configs, and state that an inline `url` delivery is not signed.
+
 ## Then: one test call to your own phone
 
 In one terminal, start a tunnel so Sarvam can reach the webhook:
@@ -179,7 +251,12 @@ python -m paathshaam.call_one --recording ../recordings/test_stereo.wav \
 
 ## Consent
 
-This script calls one number you choose, for testing. The consent call from
-PROJECT.md is build step 4 and does not exist yet, so **only call your own
-phone, or a number whose owner has agreed in person.** No parent may be called
-by Paathshaam until the consent flow is built.
+Every call the app places goes through the consent flag in the store, and
+`children_to_call` is the only list a number can be dialled from. But **the
+consent call itself is still not built**: a parent's yes gets into the store
+through `python -m paathshaam.seed` or by hand, not through an automated call
+in their own language.
+
+So, until it is: **only call your own phone, or a number whose owner has agreed
+in person.** Seeding a consent flag is not a parent's consent, and the DPDP Act
+2023 asks for the real thing before a child's data is used.

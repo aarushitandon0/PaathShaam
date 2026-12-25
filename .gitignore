@@ -17,6 +17,11 @@ textbooks/*.pdf
 textbooks/*.zip
 textbooks/.cache/
 
+# The class list and the readings. It holds children's names and parents'
+# numbers, so it is never committed.
+paathshaam.db
+*.db-journal
+
 # Working files
 out/
 *.wav.8k.wav

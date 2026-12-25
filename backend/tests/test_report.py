@@ -1,0 +1,288 @@
+"""The morning list: needs-help first, and never a child punished for a bad line.
+
+No API key: the reports are saved straight into the store, the way a scored call
+would save them.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from paathshaam.config import ScoringConfig
+from paathshaam.models import ReadingReport, WordResult, WordStatus
+from paathshaam.report import (
+    LISTEN_AGAIN,
+    NEEDS_HELP,
+    NOT_REACHED,
+    ON_TRACK,
+    WAITING,
+    build_rows,
+    child_detail,
+    headline,
+    morning_report,
+    practice_words,
+)
+from paathshaam.store import (
+    add_child,
+    add_class,
+    connect,
+    create_run,
+    save_not_reached,
+    save_score,
+    start_reading,
+    word_rows,
+)
+
+PASSAGE = "हमारे गाँव में एक छोटा बाग है उस बाग में आम के पेड़ हैं"
+
+
+@pytest.fixture
+def config() -> ScoringConfig:
+    return ScoringConfig()
+
+
+@pytest.fixture
+def db():
+    connection = connect(":memory:")
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+@pytest.fixture
+def run_id(db) -> int:
+    class_id = add_class(db, name="Class 3B", class_number=3, section="B")
+    return create_run(
+        db,
+        class_id=class_id,
+        page=32,
+        passage_text=PASSAGE,
+        call_at="2026-12-26T19:00",
+    )
+
+
+def _child(db, run_id, name: str) -> tuple[int, int]:
+    """One consented child with a waiting reading. Returns (child id, reading id)."""
+    class_id = db.execute(
+        "SELECT class_id FROM runs WHERE id = ?", (run_id,)
+    ).fetchone()[0]
+    child_id = add_child(
+        db,
+        class_id=class_id,
+        name=name,
+        parent_phone=f"+91900000{abs(hash(name)) % 10000:04d}",
+        consent=True,
+    )
+    reading_id = start_reading(db, run_id=run_id, child_id=child_id)
+    return child_id, reading_id
+
+
+def _report(
+    *,
+    correct: int,
+    wrong: int = 0,
+    skipped: int = 0,
+    unsure: int = 0,
+    wcpm: float | None,
+    needs_help: bool = False,
+    reasons: list[str] | None = None,
+) -> ReadingReport:
+    """A scored reading with the given shape, words in a fixed order."""
+    words: list[WordResult] = []
+    index = 0
+    for status, count in (
+        (WordStatus.CORRECT, correct),
+        (WordStatus.WRONG, wrong),
+        (WordStatus.SKIPPED, skipped),
+        (WordStatus.UNSURE, unsure),
+    ):
+        for _ in range(count):
+            words.append(
+                WordResult(
+                    index=index,
+                    passage_word=f"word{index}",
+                    normalized=f"word{index}",
+                    status=status,
+                )
+            )
+            index += 1
+    report = ReadingReport(language_code="hi-IN", words=words, wcpm=wcpm)
+    report.needs_help = needs_help
+    report.needs_help_reasons = reasons or []
+    return report
+
+
+def test_the_slowest_child_who_needs_help_is_at_the_top(db, run_id, config):
+    """The whole point of the ordering: who to sit with first."""
+    _, fine = _child(db, run_id, "Diya")
+    _, slow = _child(db, run_id, "Aarav")
+    _, slower = _child(db, run_id, "Kabir")
+
+    save_score(db, fine, _report(correct=20, wcpm=72.0))
+    save_score(
+        db, slow, _report(correct=16, wrong=4, wcpm=38.0, needs_help=True,
+                          reasons=["38 words correct per minute"])
+    )
+    save_score(
+        db, slower, _report(correct=14, wrong=6, wcpm=22.0, needs_help=True,
+                            reasons=["22 words correct per minute"])
+    )
+
+    rows = build_rows(db, run_id, config)
+
+    assert [row.name for row in rows] == ["Kabir", "Aarav", "Diya"]
+    assert rows[0].wcpm == 22.0
+    assert rows[0].status == NEEDS_HELP
+    assert rows[-1].status == ON_TRACK
+
+
+def test_the_five_statuses_sort_in_the_order_she_reads_them(db, run_id, config):
+    _, needs = _child(db, run_id, "Aarav")
+    _, listen = _child(db, run_id, "Bela")
+    _, quiet = _child(db, run_id, "Chetan")
+    _, track = _child(db, run_id, "Diya")
+    _waiting_child, _waiting = _child(db, run_id, "Esha")
+
+    save_score(db, needs, _report(correct=10, wrong=6, wcpm=30.0, needs_help=True))
+    # Over a third of the page unsure: not a verdict, whatever the speed says.
+    save_score(db, listen, _report(correct=8, unsure=12, wcpm=70.0))
+    save_not_reached(db, quiet, reason="nobody answered", call_status="no_answer")
+    save_score(db, track, _report(correct=20, wcpm=80.0))
+
+    rows = build_rows(db, run_id, config)
+
+    assert [row.status for row in rows] == [
+        NEEDS_HELP,
+        LISTEN_AGAIN,
+        NOT_REACHED,
+        ON_TRACK,
+        WAITING,
+    ]
+    assert rows[-1].name == "Esha"
+
+
+def test_a_page_the_app_would_not_judge_is_listen_again_not_a_score(db, run_id, config):
+    """A bad line must not read as a good reading."""
+    _, reading = _child(db, run_id, "Aarav")
+    save_score(db, reading, _report(correct=5, unsure=15, wcpm=90.0))
+
+    row = build_rows(db, run_id, config)[0]
+
+    assert row.status == LISTEN_AGAIN
+    assert row.unsure_share > 0.35
+
+
+def test_the_words_to_practise_are_the_wrong_and_skipped_ones_only(db, run_id):
+    """An unsure word was never a mistake, so it is never practice."""
+    _, reading = _child(db, run_id, "Aarav")
+    report = ReadingReport(
+        language_code="hi-IN",
+        words=[
+            WordResult(0, "बाग", "बाग", WordStatus.WRONG),
+            WordResult(1, "गाँव", "गाँव", WordStatus.CORRECT),
+            WordResult(2, "पेड़", "पेड़", WordStatus.SKIPPED),
+            WordResult(3, "चिड़िया", "चिड़िया", WordStatus.UNSURE),
+            WordResult(4, "बाग", "बाग", WordStatus.WRONG),
+        ],
+        wcpm=40.0,
+    )
+    save_score(db, reading, report)
+
+    words = practice_words(word_rows(db, reading))
+
+    # "बाग" was missed twice, so it comes first; the unsure word is absent.
+    assert words == ["बाग", "पेड़"]
+    assert "चिड़िया" not in words
+    assert "गाँव" not in words
+
+
+def test_a_child_still_being_called_is_waiting_not_missing(db, run_id, config):
+    _child(db, run_id, "Aarav")
+
+    rows = build_rows(db, run_id, config)
+
+    assert rows[0].status == WAITING
+    assert rows[0].wcpm is None
+
+
+def test_the_headline_names_who_to_sit_with(db, run_id, config):
+    _, needs = _child(db, run_id, "Aarav")
+    _, track = _child(db, run_id, "Diya")
+    save_score(db, needs, _report(correct=10, wrong=8, wcpm=30.0, needs_help=True))
+    save_score(db, track, _report(correct=20, wcpm=75.0))
+
+    rows = build_rows(db, run_id, config)
+
+    assert headline(rows, "Class 3B") == "1 need help today: Aarav."
+
+
+def test_a_class_that_is_all_fine_says_so(db, run_id, config):
+    _, track = _child(db, run_id, "Diya")
+    save_score(db, track, _report(correct=20, wcpm=75.0))
+
+    rows = build_rows(db, run_id, config)
+
+    assert "on track" in headline(rows, "Class 3B")
+
+
+def test_the_morning_report_counts_each_status(db, run_id, config):
+    _, needs = _child(db, run_id, "Aarav")
+    _, quiet = _child(db, run_id, "Meera")
+    save_score(db, needs, _report(correct=10, wrong=8, wcpm=30.0, needs_help=True))
+    save_not_reached(db, quiet, reason="nobody answered")
+
+    payload = morning_report(db, run_id, config)
+
+    assert payload["counts"][NEEDS_HELP] == 1
+    assert payload["counts"][NOT_REACHED] == 1
+    assert payload["rows"][0]["name"] == "Aarav"
+
+
+def test_a_child_without_consent_is_listed_as_not_called_not_as_a_score(db, run_id, config):
+    class_id = db.execute(
+        "SELECT class_id FROM runs WHERE id = ?", (run_id,)
+    ).fetchone()[0]
+    add_child(db, class_id=class_id, name="Meera", parent_phone="+919000009999")
+    _, reading = _child(db, run_id, "Aarav")
+    save_score(db, reading, _report(correct=20, wcpm=70.0))
+
+    payload = morning_report(db, run_id, config)
+
+    assert [row["name"] for row in payload["rows"]] == ["Aarav"]
+    assert [c["name"] for c in payload["not_called"]] == ["Meera"]
+
+
+def test_one_childs_page_comes_back_word_by_word(db, run_id, config):
+    child_id, reading = _child(db, run_id, "Aarav")
+    report = ReadingReport(
+        language_code="hi-IN",
+        words=[
+            WordResult(0, "हमारे", "हमारे", WordStatus.CORRECT),
+            WordResult(1, "गाँव", "गाँव", WordStatus.WRONG, heard="गाव"),
+            WordResult(2, "में", "में", WordStatus.SKIPPED),
+        ],
+        wcpm=42.0,
+    )
+    save_score(db, reading, report)
+
+    detail = child_detail(db, run_id, child_id, config)
+
+    assert [w["word"] for w in detail["words"]] == ["हमारे", "गाँव", "में"]
+    assert [w["status"] for w in detail["words"]] == ["correct", "wrong", "skipped"]
+    assert detail["words"][1]["heard"] == "गाव"
+    assert detail["wcpm"] == 42.0
+
+
+def test_a_word_to_practise_is_shown_as_printed_without_its_full_stop():
+    """The aligner's normalised form is the wrong thing to show a teacher."""
+    from paathshaam.report import printed_word
+
+    # The danda comes off; the nukta and the hyphen stay, because that is how
+    # the word is printed on the page the child read.
+    assert printed_word("हैं।") == "हैं"
+    assert printed_word("चिड़िया,") == "चिड़िया"
+    assert printed_word("सुबह-सुबह") == "सुबह-सुबह"
+    assert printed_word("“बाग”") == "बाग"
+    # A word that is nothing but punctuation is left alone rather than emptied.
+    assert printed_word("।") == "।"

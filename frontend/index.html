@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paathshaam — tonight's page</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="site">
+  <h1><a href="/">Paathshaam</a></h1>
+  <p>Every child reads tonight's page aloud on an ordinary phone call.</p>
+  <nav><a href="/">Tonight</a></nav>
+</header>
+
+<main>
+  <div class="banner demo" id="demo-banner" hidden>
+    <span aria-hidden="true">●</span>
+    <div>
+      <strong>Demo mode</strong>
+      <p>No phone will ring. The calls are not placed, and each reading comes
+         from a saved recording or is made up from the page itself. Every
+         screen says which.</p>
+    </div>
+  </div>
+
+  <div class="banner bad" id="error" hidden>
+    <span aria-hidden="true">!</span>
+    <div><strong id="error-title">Something went wrong</strong><p id="error-body"></p></div>
+  </div>
+
+  <h2>Say tonight's page</h2>
+  <p class="lede">One sentence is the whole job: the class, the page, and when
+     the calls should go out.</p>
+
+  <section class="card">
+    <form id="plan-form">
+      <label for="sentence">What should the class read tonight?</label>
+      <input type="text" id="sentence" name="sentence" autocomplete="off"
+             placeholder="Class 3B, Hindi, page 32, aaj shaam saat baje">
+
+      <ul class="examples" aria-label="Try one of these">
+        <li><button type="button" class="example">Class 3B, Hindi, page 32, aaj shaam saat baje</button></li>
+        <li><button type="button" class="example">कक्षा तीन बी, हिंदी, पृष्ठ बत्तीस</button></li>
+        <li><button type="button" class="example">Class 3B page 32</button></li>
+      </ul>
+
+      <div class="row" style="margin-top: 20px">
+        <button type="submit" class="primary big" id="go">Find the page</button>
+        <button type="button" class="mic" id="mic" aria-pressed="false">
+          Say it instead
+        </button>
+        <span class="muted" id="mic-state"></span>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="classes-card" hidden>
+    <header>
+      <h3>On the register</h3>
+      <span class="muted" id="classes-summary"></span>
+    </header>
+    <ul class="children" id="classes"></ul>
+    <p class="muted" style="margin-top: 14px">
+      Only a child whose parent said yes on the consent call is ever called.
+    </p>
+  </section>
+
+  <section class="card" id="runs-card" hidden>
+    <header><h3>Recent evenings</h3></header>
+    <div class="scroll-x">
+      <table class="runs">
+        <thead>
+          <tr><th>Class</th><th>Page</th><th>Calls at</th><th>State</th><th></th></tr>
+        </thead>
+        <tbody id="runs"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script src="app.js"></script>
+<script>
+const form = document.getElementById('plan-form');
+const sentence = document.getElementById('sentence');
+const go = document.getElementById('go');
+
+document.querySelectorAll('.example').forEach((button) => {
+  button.addEventListener('click', () => {
+    sentence.value = button.textContent.trim();
+    sentence.focus();
+  });
+});
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const text = sentence.value.trim();
+  if (!text) { return; }
+  hideError();
+  go.disabled = true;
+  go.textContent = 'Reading the page…';
+  try {
+    const plan = await postJSON('/api/plan', { sentence: text });
+    location.href = `approve.html?run=${plan.run_id}`;
+  } catch (err) {
+    showError('That sentence did not get us to a page', err);
+    go.disabled = false;
+    go.textContent = 'Find the page';
+  }
+});
+
+/* The microphone. Recording happens in the browser; the audio goes straight to
+   Saaras through /api/plan/voice and is deleted the moment it is written down. */
+const mic = document.getElementById('mic');
+const micState = document.getElementById('mic-state');
+let recorder = null;
+let chunks = [];
+
+mic.addEventListener('click', async () => {
+  if (recorder && recorder.state === 'recording') {
+    recorder.stop();
+    return;
+  }
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    showError('This browser cannot record', 'Type the sentence instead.');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recorder = new MediaRecorder(stream);
+    chunks = [];
+    recorder.ondataavailable = (event) => chunks.push(event.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((track) => track.stop());
+      mic.setAttribute('aria-pressed', 'false');
+      mic.textContent = 'Say it instead';
+      micState.textContent = 'Writing down what you said…';
+      const body = new FormData();
+      body.append('audio', new Blob(chunks, { type: 'audio/webm' }), 'note.webm');
+      try {
+        const plan = await postForm('/api/plan/voice', body);
+        location.href = `approve.html?run=${plan.run_id}`;
+      } catch (err) {
+        showError('That recording did not get us to a page', err);
+        micState.textContent = '';
+      }
+    };
+    recorder.start();
+    mic.setAttribute('aria-pressed', 'true');
+    mic.textContent = 'Stop and read it';
+    micState.textContent = 'Listening…';
+    hideError();
+  } catch (err) {
+    showError('The microphone could not be opened', err);
+  }
+});
+
+async function load() {
+  const settings = await getJSON('/api/settings').catch(() => null);
+  if (settings) { showDemoBanner(settings.demo_mode); }
+
+  const classes = await getJSON('/api/classes').catch(() => null);
+  if (classes && classes.classes.length) {
+    const list = document.getElementById('classes');
+    list.innerHTML = '';
+    classes.classes.forEach((row) => {
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="name"></span>
+        <span class="pill"></span>
+        <span class="phone"></span>`;
+      li.querySelector('.name').textContent = row.label;
+      li.querySelector('.pill').textContent =
+        `${row.consented} of ${row.children} may be called`;
+      li.querySelector('.phone').textContent = row.teacher_name;
+      list.appendChild(li);
+    });
+    document.getElementById('classes-summary').textContent =
+      `${classes.classes.length} class${classes.classes.length === 1 ? '' : 'es'}`;
+    document.getElementById('classes-card').hidden = false;
+  }
+
+  const runs = await getJSON('/api/runs').catch(() => null);
+  if (runs && runs.runs.length) {
+    const body = document.getElementById('runs');
+    body.innerHTML = '';
+    runs.runs.forEach((run) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td></td><td></td><td></td><td><span class="pill"></span></td>
+        <td><a></a></td>`;
+      const cells = tr.querySelectorAll('td');
+      cells[0].textContent = run.class_label || `Class ${run.class_id}`;
+      cells[1].textContent = `page ${run.page}`;
+      cells[2].textContent = run.call_time_label;
+      tr.querySelector('.pill').textContent = run.demo ? `${run.status} · demo` : run.status;
+      const link = tr.querySelector('a');
+      link.href = run.approved
+        ? `report.html?run=${run.id}`
+        : `approve.html?run=${run.id}`;
+      link.textContent = run.approved ? 'Morning list' : 'Approve';
+      body.appendChild(tr);
+    });
+    document.getElementById('runs-card').hidden = false;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

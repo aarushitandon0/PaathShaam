@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paathshaam — approve tonight</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="site">
+  <h1><a href="/">Paathshaam</a></h1>
+  <p>Nothing is called until you press Approve.</p>
+  <nav><a href="/">Start again</a></nav>
+</header>
+
+<main>
+  <div class="banner demo" id="demo-banner" hidden>
+    <span aria-hidden="true">●</span>
+    <div>
+      <strong>Demo mode</strong>
+      <p>Approving will not ring anybody. The readings come from saved
+         recordings, or are made up from the page itself.</p>
+    </div>
+  </div>
+
+  <div class="banner bad" id="error" hidden>
+    <span aria-hidden="true">!</span>
+    <div><strong id="error-title">Something went wrong</strong><p id="error-body"></p></div>
+  </div>
+
+  <div class="banner bad" id="sample-banner" hidden>
+    <span aria-hidden="true">!</span>
+    <div>
+      <strong>This is not a textbook page</strong>
+      <p id="sample-body"></p>
+    </div>
+  </div>
+
+  <div class="banner good" id="done" hidden>
+    <span aria-hidden="true">✓</span>
+    <div>
+      <strong id="done-title">Tonight's calls are scheduled</strong>
+      <p id="done-body"></p>
+      <ul id="done-notes"></ul>
+    </div>
+  </div>
+
+  <div class="banner" id="steps-banner" hidden>
+    <span aria-hidden="true">→</span>
+    <div>
+      <strong>Before this calls a real phone</strong>
+      <ul id="steps"></ul>
+    </div>
+  </div>
+
+  <h2 id="heading">Check this, then approve</h2>
+  <p class="lede" id="said"></p>
+
+  <dl class="facts">
+    <div><dt>Class</dt><dd id="f-class">—</dd></div>
+    <div><dt>Page</dt><dd id="f-page">—</dd></div>
+    <div><dt>Calls at</dt><dd id="f-time">—</dd></div>
+    <div><dt>Children</dt><dd id="f-children">—</dd></div>
+  </dl>
+
+  <section class="card">
+    <header>
+      <h3>What they will read</h3>
+      <span class="muted" id="passage-source"></span>
+    </header>
+    <p class="passage" id="passage"></p>
+  </section>
+
+  <section class="card">
+    <header>
+      <h3 id="to-call-heading">Who will be called</h3>
+      <span class="muted">consent checked</span>
+    </header>
+    <ul class="children" id="to-call"></ul>
+
+    <h3 id="not-called-heading" style="margin-top: 22px" hidden>Who will not be called</h3>
+    <ul class="children excluded" id="not-called" hidden></ul>
+  </section>
+
+  <section class="card" id="notes-card" hidden>
+    <header><h3>Worth knowing</h3></header>
+    <ul class="reasons" id="notes"></ul>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <button class="primary big" id="approve">Call tonight</button>
+      <a href="/" style="padding: 8px">Not yet</a>
+    </div>
+    <p class="muted" style="margin-top: 14px" id="approve-note">
+      One call per child on the list above. Nobody else is dialled.
+    </p>
+  </section>
+</main>
+
+<script src="app.js"></script>
+<script>
+const runId = params().get('run');
+const approveButton = document.getElementById('approve');
+
+function fact(id, value) { document.getElementById(id).textContent = value; }
+
+async function load() {
+  if (!runId) {
+    showError('No page to approve', 'Start from the first screen.');
+    approveButton.disabled = true;
+    return;
+  }
+
+  const settings = await getJSON('/api/settings').catch(() => null);
+  let plan;
+  try {
+    plan = await getJSON(`/api/runs/${runId}`);
+  } catch (err) {
+    showError('That page could not be loaded', err);
+    approveButton.disabled = true;
+    return;
+  }
+
+  showDemoBanner(plan.demo || (settings && settings.demo_mode));
+
+  const request = plan.run;
+  fact('f-class', plan.class.label);
+  fact('f-page', `Page ${request.page}`);
+  fact('f-time', `${request.call_time_label}, ${plan.call_date}`);
+  fact('f-children', `${plan.to_call.length} will be called`);
+
+  document.getElementById('said').textContent = request.transcript
+    ? `You said: “${request.transcript}”`
+    : 'Check the page, the time and the children below.';
+
+  document.getElementById('passage').textContent = plan.passage_text;
+  document.getElementById('passage-source').textContent =
+    `${plan.word_count} words · ${plan.passage_is_sample ? 'sample passage' : 'from the textbook'}`;
+
+  if (plan.passage_is_sample) {
+    document.getElementById('sample-banner').hidden = false;
+    document.getElementById('sample-body').textContent =
+      `Demo mode could not read the printed page, so a sample passage is `
+      + `standing in for page ${request.page}.`;
+  }
+
+  const toCall = document.getElementById('to-call');
+  toCall.innerHTML = '';
+  plan.to_call.forEach((child) => toCall.appendChild(childListItem(child)));
+  document.getElementById('to-call-heading').textContent =
+    `Who will be called (${plan.to_call.length})`;
+
+  if (plan.not_called.length) {
+    const list = document.getElementById('not-called');
+    list.innerHTML = '';
+    plan.not_called.forEach((child) => list.appendChild(childListItem(child)));
+    list.hidden = false;
+    const heading = document.getElementById('not-called-heading');
+    heading.textContent = `Who will not be called (${plan.not_called.length})`;
+    heading.hidden = false;
+  }
+
+  if (fillList(document.getElementById('notes'), plan.notes)) {
+    document.getElementById('notes-card').hidden = false;
+  }
+
+  if (settings && settings.blockers.length && !settings.demo_mode) {
+    fillList(document.getElementById('steps'), settings.blockers);
+    document.getElementById('steps-banner').hidden = false;
+  }
+
+  if (request.approved) {
+    approved({
+      mode: request.demo ? 'demo' : 'already approved',
+      scheduled: plan.to_call.length,
+      notes: [],
+      dashboard_steps: [],
+    }, `These calls were already scheduled at ${request.approved_at}.`);
+  }
+
+  if (!plan.to_call.length) {
+    approveButton.disabled = true;
+    document.getElementById('approve-note').textContent =
+      'Nobody in this class has consent yet, so there is nothing to call. '
+      + 'A parent has to say yes on a consent call first.';
+  }
+}
+
+function approved(result, line) {
+  const modes = {
+    campaign: 'One Sarvam campaign for the class. Sarvam retries a busy or '
+      + 'unanswered line itself.',
+    instant: 'One instant outbound call per child, going out now, with no '
+      + 'retries.',
+    demo: 'Demo mode: no call was placed and no number was dialled.',
+  };
+  document.getElementById('done-body').textContent =
+    line || `${result.scheduled} children. ${modes[result.mode] || ''}`;
+  fillList(document.getElementById('done-notes'), result.notes);
+  document.getElementById('done').hidden = false;
+  approveButton.disabled = true;
+  approveButton.textContent = 'Scheduled';
+
+  const link = document.createElement('a');
+  link.href = `report.html?run=${runId}`;
+  link.textContent = 'See the morning list →';
+  link.style.marginLeft = '14px';
+  approveButton.after(link);
+
+  if (result.dashboard_steps && result.dashboard_steps.length) {
+    fillList(document.getElementById('steps'), result.dashboard_steps);
+    document.getElementById('steps-banner').hidden = false;
+  }
+}
+
+approveButton.addEventListener('click', async () => {
+  hideError();
+  approveButton.disabled = true;
+  approveButton.textContent = 'Scheduling…';
+  try {
+    const result = await postJSON(`/api/runs/${runId}/approve`, {});
+    approved(result);
+  } catch (err) {
+    showError('Nothing was scheduled', err);
+    approveButton.disabled = false;
+    approveButton.textContent = 'Call tonight';
+  }
+});
+
+load();
+</script>
+</body>
+</html>

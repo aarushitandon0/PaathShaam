@@ -1,6 +1,23 @@
 # Paathshaam backend: the teacher says the page, and a child reads it
 
-Build steps 1, 2 and the first half of 3.
+The whole loop now runs end to end: **she says the page, every consented child
+is called and reads, and the next morning she gets a short list.**
+
+Start it and open the teacher's page:
+
+```
+cd backend
+python -m paathshaam.seed                      # the demo class, Class 3B
+uvicorn paathshaam.api:app --reload --port 8000
+# then open http://127.0.0.1:8000
+```
+
+Three screens, described in [`../frontend/README.md`](../frontend/README.md):
+say tonight's page, approve it, read the morning list. Set `PAATHSHAAM_DEMO=1`
+in `.env` to walk all three without a phone ringing.
+
+The command-line tools below are still there, and are the quickest way to check
+one piece at a time.
 
 * **She says the page.** `python -m paathshaam.plan_tonight --audio teacher.wav`
   takes one spoken sentence - "Class 3B, Hindi, page 32, aaj shaam saat baje" -
@@ -14,9 +31,14 @@ Build steps 1, 2 and the first half of 3.
   Sarvam Voice Agents call, waits for the webhook, downloads the recording, keeps
   the child's channel, scores it and deletes the audio.
 
-No teacher's page UI and no consent flow yet. **Before a call can be placed,
-read [`../agent/README.md`](../agent/README.md)** - the agent has to be created
-in the Sarvam dashboard, and a phone number needs KYC.
+**Before a real call can be placed, read
+[`../agent/README.md`](../agent/README.md)** - the agent has to be created in
+the Sarvam dashboard, and a phone number needs KYC.
+
+**The consent call itself is still not built.** The store has the consent flag
+and every call goes through it, but a parent's yes is put there by
+`python -m paathshaam.seed` or by hand, not by an automated consent call. Until
+that exists, only call a number whose owner has agreed in person.
 
 ## Install
 
@@ -30,6 +52,132 @@ printed, logged, or written into a report.
 
 No ffmpeg is needed: `soundfile` bundles libsndfile, which reads WAV, FLAC,
 OGG, OPUS and MP3. For M4A, AMR or WMA, convert to WAV first.
+
+## The whole evening, joined up
+
+### 1. The class list
+
+```
+cd backend
+python -m paathshaam.seed
+```
+
+That creates **Class 3B** with four children on the four
+`PAATHSHAAM_DEMO_PHONE_*` numbers from `.env`. Three are seeded with consent
+already given; the fourth is seeded **without** it on purpose, because she is
+the one who proves the rule by never appearing on a call list anywhere in the
+app. A number that is not in `.env` is seeded as a placeholder with no consent,
+so running this with an empty `.env` still gives you a class to click through
+and still cannot dial anybody.
+
+Everything about a class lives in one SQLite file (`paathshaam.db`, or
+`PAATHSHAAM_DB`): classes, children, consent, runs, readings and word results.
+**No audio and no transcript ever reaches it** - only the passage's own words
+and what was heard in each one's place.
+
+### 2. Her page
+
+```
+uvicorn paathshaam.api:app --reload --port 8000
+```
+
+| Route | What it is |
+|---|---|
+| `GET /` | the three screens, served from `../frontend` |
+| `POST /api/plan` | she typed the sentence |
+| `POST /api/plan/voice` | she pressed the microphone; Saaras writes it down and the audio is deleted at once |
+| `GET /api/runs/{id}` | the approval screen: page, time, and exactly who will be called |
+| `POST /api/runs/{id}/approve` | **the only route in the app that places a call** |
+| `GET /api/runs/{id}/report` | the morning list, needs-help first |
+| `GET /api/runs/{id}/children/{child_id}` | one child's page, word by word |
+| `POST /call-webhook` | Sarvam posts each finished call here |
+| `GET /api/settings` | demo mode, and what `.env` is still missing |
+
+Planning a sentence writes a **draft** run. A draft has called nobody. Two locks
+stand between it and a ringing phone:
+
+1. `POST /approve` **refuses a run that was already approved**, so the button
+   cannot be pressed twice into two rounds of calls to the same families.
+2. Every number comes from `store.children_to_call`, which filters on consent in
+   SQL *and* again in Python, and every reading row is opened through
+   `store.start_reading`, which checks consent a third time. There is no code
+   path from a number without consent to a telephone.
+
+### 3. Tonight's calls
+
+On Approve, one **Sarvam campaign** is created for the class with one **cohort**
+holding its consented children, so Sarvam handles the dialling rate and the
+retries for a busy or unanswered line, and starts the campaign itself at the
+teacher's time. `{"mode": "instant"}` on the approve call forces the older loop
+of instant outbound calls instead, for a workspace where campaigns are not
+enabled - those go out immediately and are not retried. The dashboard steps a
+campaign needs are in [`../agent/README.md`](../agent/README.md).
+
+As each call finishes, Sarvam posts it to `/call-webhook`, and in the background
+the app downloads the stitched stereo recording, keeps the caller's channel,
+scores it with the existing engine, saves the scores and word results, and
+**deletes every copy of the audio**.
+
+A campaign payload is not an instant-outbound one, and the difference matters:
+it carries `next_action_status`, which says whether Sarvam is going to try this
+family again. While it does, the child is left **still waiting** rather than
+written off, so the teacher never reads "nobody answered" at 7:05 for a call
+that connects at 7:30.
+
+### 4. The morning list
+
+One row per child, sorted so the child to sit with first is at the top:
+
+| Status | What it means |
+|---|---|
+| **needs help** | read, and below the target or over the error share. Slowest reader first. |
+| **unsure, listen again** | read, but more than 35% of the page was unsure - a bad line or a quiet child. Not a verdict. |
+| **didn't pick up** | no reading tonight, and no retry still to come. |
+| **on track** | read at or above the target. |
+| **still waiting** | the evening is not over for this child yet. |
+
+The words to practise are the wrong and skipped words, most often missed first.
+**An unsure word is never in that list**: it was never a mistake. Tapping a
+child opens tonight's page with every word green, red, grey or struck through,
+exactly as the scoring engine marked it.
+
+### 5. Demo mode
+
+```
+# in .env
+PAATHSHAAM_DEMO=1
+```
+
+Runs the whole flow with no phone: the same consent filter, the same approval
+gate, the same store, the same screens. Only the two things that touch the
+outside world are swapped.
+
+* **No call is placed.** `DemoScheduler` never builds a Voice Agents request at
+  all, so there is no number to get wrong.
+* **The reading comes from a file, not a phone.** Drop a recording at
+  `recordings/demo/<child>.wav` - `aarav.wav`, `diya.mp3` - and it is scored by
+  the **real** engine: real Saaras, real alignment, real words correct per
+  minute. That is the honest demo, and it needs `SARVAM_API_KEY`. With no
+  recording, a **simulated** reading is made up from the page itself so the
+  screens have something to show with no key at all.
+
+**What demo mode does not replace is the Sarvam key.** It swaps out the
+*telephone*, which is the thing a KYC approval holds up - planning still goes
+through the real Saaras, the real Sarvam 105B and the real Document AI, so
+`POST /api/plan` needs `SARVAM_API_KEY` like any other run. With no key at all
+the screens still load and a run planned earlier still reports, but a new
+sentence cannot be understood and the page says so.
+
+Nothing in demo mode can produce a row that looks like a real call. Every demo
+reading is stored with its `source`, the run carries `demo = 1`, every screen
+carries the banner, and each simulated row carries its own `simulated` tag. A
+simulated page always contains at least one **unsure** word, because that
+fairness rule is the thing worth demonstrating.
+
+Demo mode also stands in for the printed page: with no textbook PDF on the shelf
+it falls back to a sample passage from `../samples` and says so on the approval
+screen in those words. A real run refuses instead - it never reads a sample to a
+class and calls it page 32.
 
 ## Tonight's page, from her one sentence
 
@@ -175,13 +323,15 @@ cd backend
 python -m pytest
 ```
 
-All 332 tests run with **no API key, no recordings, no textbook PDF and no
+All 403 tests run with **no API key, no recordings, no textbook PDF and no
 phone line**: the alignment, words-per-minute, normalisation and report tests
 use hand-made transcripts, the audio and channel-split tests generate their own
 two-tone stereo "calls", the webhook tests post the payloads from Sarvam's own
 docs, the passage tests build a real PDF with pypdf and answer with the block
-shapes from the Parse docs, and the Saaras, Document AI, Sarvam 105B and Voice
-Agents tests all use fake clients.
+shapes from the Parse docs, the consent, approval, ordering and demo-mode tests
+run against an in-memory SQLite database with a fake scheduler that records the
+numbers it was asked to dial and dials nothing, and the Saaras, Document AI,
+Sarvam 105B and Voice Agents tests all use fake clients.
 
 What the fakes cannot measure is how well Sarvam 105B actually hears
 "aaj shaam saat baje", or how well Document AI reads a real Devanagari textbook
@@ -217,7 +367,14 @@ call -> stereo recording -> caller's channel only -> 8 kHz mono
 | `passage.py` | the passage CLI, and the page cache |
 | `understand.py` | Saaras plus Sarvam 105B: one spoken sentence into a class, page and time |
 | `plan_tonight.py` | the CLI that chains all of it into the screen she approves |
-| `api.py` | FastAPI app, health check only so far |
+| `store.py` | the SQLite store, and the consent rule every call goes through |
+| `seed.py` | the demo class, Class 3B |
+| `tonight.py` | one sentence into a draft run, ready for her to approve |
+| `campaign.py` | Sarvam campaigns and cohorts: one campaign per class per evening |
+| `calls.py` | the approval gate, the two schedulers, and scoring what comes back |
+| `demo.py` | demo mode: no phone, and a reading from a file or made up from the page |
+| `report.py` | the morning list: the five statuses, the ordering, the words to practise |
+| `api.py` | the FastAPI app behind the three screens, and the call webhook |
 
 ### Why a batch job for a whole reading
 

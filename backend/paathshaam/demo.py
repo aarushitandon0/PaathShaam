@@ -1,0 +1,421 @@
+"""Demo mode: the whole flow with nobody's phone ringing.
+
+Turned on with ``PAATHSHAAM_DEMO=1`` in ``.env``, or the ``--demo`` flag.  It
+exists for one reason: the demo video has to be recordable before a real phone
+number is approved for outbound calls, and a hackathon deadline does not wait
+for a telecom approval.
+
+A demo run goes through exactly the same code as a real one - the same consent
+filter, the same approval gate, the same store, the same screens.  Only the two
+things that touch the outside world are swapped:
+
+* **No call is placed.**  :class:`DemoScheduler` never builds a Voice Agents
+  request at all, so there is no number to get wrong.
+* **The reading comes from a file, not a phone.**  If
+  ``recordings/demo/<child>.wav`` exists, it is scored by the real engine, which
+  is the honest demo: real Saaras, real alignment, real words correct per
+  minute, over a recording of a real child reading.  If it does not, a
+  **simulated** reading is produced from the passage itself, so the screens have
+  something to show with no API key at all.
+
+Every demo reading is stored with its ``source`` - ``recording`` or
+``simulated`` - the run carries ``demo = 1``, and both are shown on the screens
+in plain words.  Nothing in this module can produce a row that looks like a real
+call, which is the only way a demo is worth anything.
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import sqlite3
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .config import REPO_ROOT, ScoringConfig, load_env
+from .models import ReadingReport, WordResult, WordStatus
+from .normalize import normalize_word, split_words
+from .store import (
+    Child,
+    Run,
+    SchoolClass,
+    finish_run_if_complete,
+    save_not_reached,
+    save_score,
+    start_reading,
+)
+
+#: Where a saved reading goes, so demo mode can score a real recording.
+#: ``recordings/`` is git-ignored: a child's voice is never committed.
+DEMO_RECORDINGS_DIR = REPO_ROOT / "recordings" / "demo"
+
+#: The two sources a demo reading can have.
+SOURCE_RECORDING = "recording"
+SOURCE_SIMULATED = "simulated"
+
+
+def demo_mode_on() -> bool:
+    """Whether ``PAATHSHAAM_DEMO`` is set."""
+    load_env()
+    return os.environ.get("PAATHSHAAM_DEMO", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def recording_for(child_name: str, directory: Path = DEMO_RECORDINGS_DIR) -> Path | None:
+    """A saved recording of this child reading, if there is one.
+
+    ``Aarav`` matches ``aarav.wav``, ``aarav.mp3`` and so on, so the owner can
+    drop a recording in without renaming anything.
+    """
+    slug = child_name.strip().lower().replace(" ", "_")
+    if not slug:
+        return None
+    for suffix in (".wav", ".mp3", ".flac", ".ogg", ".opus", ".m4a"):
+        candidate = directory / f"{slug}{suffix}"
+        if candidate.exists():
+            return candidate
+    return None
+
+
+# ---------------------------------------------------------------------------
+# The simulated reading, for when there is no recording and no key.
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SimulatedReader:
+    """How one made-up child reads, so a demo class is not four identical rows."""
+
+    #: Words correct per minute this child reads at.
+    wcpm: float
+    #: Share of the page they get wrong, skip, or that the app will not judge.
+    wrong_rate: float
+    skip_rate: float
+    unsure_rate: float
+    #: Set when this child's phone is not answered at all.
+    not_reached: str = ""
+
+
+#: A class the teacher would recognise: two children on track, one who needs
+#: help, and one nobody answered.  The names are the seeded demo class's.
+SIMULATED_READERS: dict[str, SimulatedReader] = {
+    "aarav": SimulatedReader(wcpm=38.0, wrong_rate=0.11, skip_rate=0.05, unsure_rate=0.06),
+    "diya": SimulatedReader(wcpm=72.0, wrong_rate=0.02, skip_rate=0.0, unsure_rate=0.03),
+    "kabir": SimulatedReader(wcpm=64.0, wrong_rate=0.05, skip_rate=0.02, unsure_rate=0.05),
+    "meera": SimulatedReader(
+        wcpm=0.0, wrong_rate=0.0, skip_rate=0.0, unsure_rate=0.0,
+        not_reached="nobody answered",
+    ),
+}
+
+#: Any child not in that table reads like this.
+DEFAULT_READER = SimulatedReader(
+    wcpm=55.0, wrong_rate=0.06, skip_rate=0.02, unsure_rate=0.05
+)
+
+
+def reader_for(child_name: str) -> SimulatedReader:
+    return SIMULATED_READERS.get(child_name.strip().lower(), DEFAULT_READER)
+
+
+def _misheard(word: str, rng: random.Random) -> str:
+    """A plausible mishearing: one letter changed, the way a phone line does it."""
+    if len(word) < 2:
+        return word
+    index = rng.randrange(len(word))
+    swaps = "ािीुूेैोौंअआइईउऊएऐओऔ"
+    return word[:index] + rng.choice(swaps) + word[index + 1 :]
+
+
+def _guarantee_one_unsure(
+    results: list[WordResult], reader: SimulatedReader, spelling: random.Random
+) -> None:
+    """Make sure a simulated page shows the unsure rule at least once.
+
+    The "unsure" verdict is the fairness rule this whole app turns on - a child
+    is never marked wrong on a word the app may have misheard - so a demo that
+    happened to roll no unsure words would hide the one thing worth showing.
+    The longest word on the page is the one a phone line is most likely to
+    mangle, so that is the one promoted, and only ever from *correct*: this
+    never takes a mistake off a child's page and calls it a bad line.
+    """
+    if reader.unsure_rate <= 0:
+        return
+    if any(r.status is WordStatus.UNSURE for r in results):
+        return
+    candidates = [r for r in results if r.status is WordStatus.CORRECT]
+    if not candidates:
+        return
+    chosen = max(candidates, key=lambda r: (len(r.normalized), -r.index))
+    chosen.status = WordStatus.UNSURE
+    chosen.heard = _misheard(chosen.normalized, spelling)
+    chosen.similarity = 0.72
+    chosen.reason = "simulated: too close to call, so never marked wrong"
+
+
+def simulate_reading(
+    passage_text: str,
+    child_name: str,
+    language_code: str,
+    config: ScoringConfig,
+) -> ReadingReport:
+    """Make up one child's reading of this page, the same way every time.
+
+    Seeded on the child's name and the page, so a demo recorded twice shows the
+    same numbers and the teacher's list does not shuffle between takes.
+    """
+    words = split_words(passage_text)
+    if not words:
+        raise ValueError("the passage has no words in it")
+
+    reader = reader_for(child_name)
+    seed = f"{child_name.lower()}|{len(words)}|{passage_text[:40]}"
+    # Two streams, not one: if the mishearings drew from the same generator as
+    # the statuses, spelling a wrong word would shift every later word's roll,
+    # and one child's page could come out with no unsure words at all.
+    rng = random.Random(seed)
+    spelling = random.Random(f"{seed}|spelling")
+
+    results: list[WordResult] = []
+    for index, word in enumerate(words):
+        roll = rng.random()
+        normalized = normalize_word(word)
+        if roll < reader.wrong_rate:
+            heard = _misheard(normalized, spelling)
+            results.append(
+                WordResult(
+                    index=index,
+                    passage_word=word,
+                    normalized=normalized,
+                    status=WordStatus.WRONG,
+                    heard=heard,
+                    similarity=0.45,
+                    reason="simulated: the child said a different word",
+                )
+            )
+        elif roll < reader.wrong_rate + reader.skip_rate:
+            results.append(
+                WordResult(
+                    index=index,
+                    passage_word=word,
+                    normalized=normalized,
+                    status=WordStatus.SKIPPED,
+                    reason="simulated: the child left this word out",
+                )
+            )
+        elif roll < reader.wrong_rate + reader.skip_rate + reader.unsure_rate:
+            results.append(
+                WordResult(
+                    index=index,
+                    passage_word=word,
+                    normalized=normalized,
+                    status=WordStatus.UNSURE,
+                    heard=_misheard(normalized, spelling),
+                    similarity=0.72,
+                    reason="simulated: too close to call, so never marked wrong",
+                )
+            )
+        else:
+            results.append(
+                WordResult(
+                    index=index,
+                    passage_word=word,
+                    normalized=normalized,
+                    status=WordStatus.CORRECT,
+                    heard=normalized,
+                    similarity=1.0,
+                    reason="simulated: the child said this word",
+                )
+            )
+
+    _guarantee_one_unsure(results, reader, spelling)
+
+    correct = sum(1 for r in results if r.status is WordStatus.CORRECT)
+    seconds = (correct / reader.wcpm) * 60.0 if reader.wcpm > 0 else None
+
+    report = ReadingReport(
+        language_code=language_code,
+        words=results,
+        wcpm=reader.wcpm or None,
+        reading_seconds=seconds,
+        thresholds=config.as_dict(),
+        notes=[
+            "DEMO MODE: this reading was not spoken by a child. It is made up "
+            "from the page itself so the screens have something to show, and it "
+            "is marked 'simulated' everywhere it appears.",
+        ],
+    )
+    _apply_needs_help(report, config)
+    return report
+
+
+def _apply_needs_help(report: ReadingReport, config: ScoringConfig) -> None:
+    """The same two rules the real scorer uses: speed, and share of errors."""
+    reasons: list[str] = []
+    if report.wcpm is not None and report.wcpm < config.wcpm_target:
+        reasons.append(
+            f"{report.wcpm:.0f} words correct per minute, below the target of "
+            f"{config.wcpm_target:.0f}"
+        )
+    counts = report.counts
+    judged = counts["correct"] + counts["wrong"] + counts["skipped"]
+    if judged:
+        error_rate = (counts["wrong"] + counts["skipped"]) / judged
+        if error_rate > config.max_error_rate:
+            reasons.append(
+                f"{error_rate:.0%} of the words judged were wrong or skipped, "
+                f"above {config.max_error_rate:.0%}"
+            )
+    report.needs_help_reasons = reasons
+    report.needs_help = bool(reasons)
+
+
+# ---------------------------------------------------------------------------
+# The scheduler.
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class DemoScheduler:
+    """Schedules tonight's "calls" without a telephone anywhere near it.
+
+    It opens the same reading rows a real run does - through the same consent
+    gate - and then scores each child straight away, so the morning report is
+    ready while the demo is still being recorded.
+    """
+
+    config: ScoringConfig
+    recordings_dir: Path = DEMO_RECORDINGS_DIR
+    #: Set false to leave the readings waiting, to film the "calls are going
+    #: out" state before filling the report in.
+    score_now: bool = True
+    client: Any | None = None
+    mode: str = "demo"
+    notes: list[str] = field(default_factory=list)
+
+    def schedule(
+        self,
+        connection: sqlite3.Connection,
+        run: Run,
+        school_class: SchoolClass,
+        children: list[Child],
+    ) -> Any:
+        from .calls import ScheduleResult  # avoids a cycle at import time
+
+        notes = [
+            "DEMO MODE: no call was placed and no number was dialled. "
+            f"{len(children)} children were scheduled exactly as a real run "
+            "would schedule them.",
+        ]
+        for child in children:
+            start_reading(connection, run_id=run.id, child_id=child.id)
+        if self.score_now:
+            for child in children:
+                notes.append(self.fill_in(connection, run, child))
+        finish_run_if_complete(connection, run.id)
+
+        return ScheduleResult(
+            run_id=run.id,
+            mode=self.mode,
+            scheduled=len(children),
+            notes=notes,
+        )
+
+    def fill_in(
+        self, connection: sqlite3.Connection, run: Run, child: Child
+    ) -> str:
+        """Produce one child's reading: from a saved recording, or simulated."""
+        row = connection.execute(
+            "SELECT id FROM readings WHERE run_id = ? AND child_id = ?",
+            (run.id, child.id),
+        ).fetchone()
+        if row is None:
+            return f"{child.name}: no reading row to fill in"
+        reading_id = int(row["id"])
+
+        recording = recording_for(child.name, self.recordings_dir)
+        if recording is not None:
+            return self._score_saved_recording(
+                connection, run, child, reading_id, recording
+            )
+
+        reader = reader_for(child.name)
+        if reader.not_reached:
+            save_not_reached(
+                connection,
+                reading_id,
+                reason=f"DEMO MODE: {reader.not_reached}",
+                call_status="no_answer",
+            )
+            return f"{child.name}: demo - {reader.not_reached}"
+
+        report = simulate_reading(
+            run.passage_text, child.name, run.language_code, self.config
+        )
+        save_score(
+            connection,
+            reading_id,
+            report,
+            call_status="connected",
+            source=SOURCE_SIMULATED,
+        )
+        return f"{child.name}: simulated at {report.wcpm:.0f} wcpm"
+
+    def _score_saved_recording(
+        self,
+        connection: sqlite3.Connection,
+        run: Run,
+        child: Child,
+        reading_id: int,
+        recording: Path,
+    ) -> str:
+        """Score a real recording with the real engine. Needs SARVAM_API_KEY."""
+        import shutil
+        import tempfile
+
+        from .calls import score_recording
+
+        work_dir = Path(tempfile.mkdtemp(prefix="paathshaam_demo_"))
+        try:
+            report, _channels = score_recording(
+                recording,
+                run.passage_text,
+                run.language_code,
+                self.config,
+                work_dir,
+                client=self.client,
+            )
+            report.notes.append(
+                f"DEMO MODE: scored from the saved recording {recording.name}, "
+                "not from a call placed tonight."
+            )
+            save_score(
+                connection,
+                reading_id,
+                report,
+                call_status="connected",
+                source=SOURCE_RECORDING,
+            )
+            wcpm = "no timing" if report.wcpm is None else f"{report.wcpm:.0f} wcpm"
+            return f"{child.name}: scored from {recording.name}, {wcpm}"
+        except Exception as exc:  # noqa: BLE001 - a demo must not die on one child
+            save_not_reached(
+                connection,
+                reading_id,
+                reason=(
+                    f"DEMO MODE: {recording.name} could not be scored ({exc}). "
+                    "A saved recording needs SARVAM_API_KEY, because it is "
+                    "scored by the real engine."
+                ),
+                call_status="connected",
+            )
+            return f"{child.name}: {recording.name} could not be scored ({exc})"
+        finally:
+            # The work directory holds copies of the child's voice; the owner's
+            # own file in recordings/demo/ is theirs and is left alone.
+            shutil.rmtree(work_dir, ignore_errors=True)

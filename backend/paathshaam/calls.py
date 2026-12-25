@@ -1,0 +1,551 @@
+"""Tonight's calls: the approval gate, the scheduling, and scoring what comes back.
+
+The gate is the whole point of this module, and it is two locks, not one:
+
+1. **Nothing is scheduled until the teacher approves.**  :func:`schedule_tonight`
+   calls :func:`paathshaam.store.approve_run`, which refuses a run that is
+   already approved, so the button cannot place two rounds of calls to the same
+   families.
+2. **Only consented children are ever dialled.**  The list of numbers comes from
+   :func:`paathshaam.store.children_to_call`, and every reading is opened
+   through :func:`paathshaam.store.start_reading`, which checks consent again.
+
+Two ways to place the calls, chosen by what the workspace actually has:
+
+* :class:`CampaignScheduler` - one Sarvam campaign for the class, with one
+  cohort of consented children.  Sarvam handles the dialling rate and the
+  retries for a busy or unanswered line, and starts the campaign itself when the
+  teacher's time arrives.  This is the right shape for a class of forty.
+* :class:`InstantScheduler` - a loop of instant outbound calls, which go out
+  immediately rather than at the teacher's time, with no retries.  The fallback
+  for a workspace where campaigns are not enabled, and the honest answer when
+  the owner asks what a four-child demo did.
+
+Both end the same way: a webhook arrives, the child's channel of the recording
+is scored by the existing engine, the scores and word results are saved, and
+**the audio is deleted**.
+"""
+
+from __future__ import annotations
+
+import shutil
+import sqlite3
+import tempfile
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Protocol
+
+from .audio import AudioError, extract_caller_channel
+from .campaign import (
+    CampaignCall,
+    CampaignOutcome,
+    add_cohort,
+    create_campaign,
+    describe_cohort_result,
+)
+from .config import ScoringConfig
+from .models import ReadingReport
+from .store import (
+    Child,
+    Run,
+    SchoolClass,
+    add_run_note,
+    approve_run,
+    children_to_call,
+    finish_run_if_complete,
+    get_class,
+    get_run,
+    reading_for_child,
+    save_not_reached,
+    save_score,
+    start_reading,
+)
+from .voice_agent import (
+    CallOutcome,
+    VoiceAgentConfig,
+    VoiceAgentError,
+    download_recording,
+    place_reading_call,
+)
+
+
+@dataclass
+class ScheduleResult:
+    """What approving a run actually did."""
+
+    run_id: int
+    #: "campaign", "instant" or "demo".
+    mode: str
+    #: How many children were scheduled. Only consented children are counted,
+    #: because only consented children are ever in the list.
+    scheduled: int
+    campaign_id: str | None = None
+    cohort_id: str | None = None
+    #: Which child got which attempt, when the mode produces one per child.
+    attempts: dict[int, str] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+    #: Anything the owner has to do in the Sarvam dashboard by hand before this
+    #: works for real.  Non-empty means "this stopped here on purpose".
+    dashboard_steps: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "mode": self.mode,
+            "scheduled": self.scheduled,
+            "campaign_id": self.campaign_id,
+            "cohort_id": self.cohort_id,
+            "notes": self.notes,
+            "dashboard_steps": self.dashboard_steps,
+        }
+
+
+def agent_variables_for(
+    child: Child,
+    run: Run,
+    school_class: SchoolClass,
+) -> dict[str, str]:
+    """The per-call detail the agent's prompt reads out to this family.
+
+    The same five variable names ``call_one`` uses, so one agent config serves
+    both a single test call and a whole class.
+    """
+    return {
+        "child_name": child.name,
+        "teacher_name": school_class.teacher_name or "your teacher",
+        "school_name": school_class.school_name or "the school",
+        "page": str(run.page),
+        "passage_id": f"run-{run.id}",
+    }
+
+
+class Scheduler(Protocol):
+    """How a run's calls get placed. One of these per mode."""
+
+    mode: str
+
+    def schedule(
+        self,
+        connection: sqlite3.Connection,
+        run: Run,
+        school_class: SchoolClass,
+        children: list[Child],
+    ) -> ScheduleResult:
+        """Place or schedule one call per child. Returns what it did."""
+        ...
+
+
+@dataclass
+class CampaignScheduler:
+    """One Sarvam campaign for the class, with one cohort of its children."""
+
+    config: VoiceAgentConfig
+    webhook_url: str | None = None
+    client: Any | None = None
+    mode: str = "campaign"
+
+    def schedule(
+        self,
+        connection: sqlite3.Connection,
+        run: Run,
+        school_class: SchoolClass,
+        children: list[Child],
+    ) -> ScheduleResult:
+        try:
+            start_at = datetime.fromisoformat(run.call_at)
+        except ValueError as exc:
+            raise VoiceAgentError(
+                f"run {run.id} has an unreadable call time: {run.call_at!r}"
+            ) from exc
+
+        notes: list[str] = []
+        if self.webhook_url is None:
+            notes.append(
+                "no webhook URL was given, so Sarvam has nowhere to post each "
+                "finished call; the readings will stay waiting until one is "
+                "scored by hand with --interaction-id"
+            )
+
+        campaign_id = create_campaign(
+            self.config,
+            name=f"Paathshaam {school_class.label} page {run.page}",
+            start_at=start_at,
+            webhook_url=self.webhook_url,
+            webhook_metadata={"run_id": str(run.id), "class": school_class.label},
+            description=(
+                f"{school_class.label} reads page {run.page} aloud, "
+                f"{len(children)} children"
+            ),
+            client=self.client,
+        )
+
+        calls = [
+            CampaignCall(
+                phone=child.parent_phone,
+                # Ours, echoed back on every webhook. The child's id, not their
+                # name: a name in a third party's logs is a name we gave away.
+                user_identifier=str(child.id),
+                app_variables=agent_variables_for(child, run, school_class),
+                app_overrides=_language_override(child.language_code),
+            )
+            for child in children
+        ]
+        upload = add_cohort(
+            self.config,
+            campaign_id,
+            name=f"{school_class.label} page {run.page}",
+            calls=calls,
+            client=self.client,
+        )
+        notes.append(describe_cohort_result(upload))
+
+        # The reading rows are opened now, with no attempt id: a campaign gives
+        # one per attempt, not one per contact, and the webhook finds the child
+        # again through user_identifier.
+        for child in children:
+            start_reading(connection, run_id=run.id, child_id=child.id)
+
+        return ScheduleResult(
+            run_id=run.id,
+            mode=self.mode,
+            scheduled=len(children),
+            campaign_id=campaign_id,
+            cohort_id=str(upload.get("cohort_id") or "") or None,
+            notes=notes,
+        )
+
+
+def _language_override(language_code: str) -> dict[str, str] | None:
+    """A family's own language, as the name the agent's config uses.
+
+    The docs' ``app_overrides.initial_language_name`` takes a language name,
+    such as "Hindi", not a BCP-47 code.
+    """
+    names = {"hi-IN": "Hindi", "mr-IN": "Marathi", "en-IN": "English"}
+    name = names.get(language_code)
+    return {"initial_language_name": name} if name else None
+
+
+@dataclass
+class InstantScheduler:
+    """A loop of instant outbound calls: no retries, and they go out now.
+
+    Only for a workspace without campaigns, and for a handful of children.
+    """
+
+    config: VoiceAgentConfig
+    webhook_url: str | None = None
+    client: Any | None = None
+    mode: str = "instant"
+
+    def schedule(
+        self,
+        connection: sqlite3.Connection,
+        run: Run,
+        school_class: SchoolClass,
+        children: list[Child],
+    ) -> ScheduleResult:
+        notes = [
+            "instant outbound: these calls go out now, not at "
+            f"{run.call_at}, and a busy or unanswered line is not retried",
+        ]
+        attempts: dict[int, str] = {}
+        for child in children:
+            attempt_id = place_reading_call(
+                self.config,
+                to_number=child.parent_phone,
+                agent_variables=agent_variables_for(child, run, school_class),
+                webhook_url=self.webhook_url,
+                webhook_metadata={"run_id": str(run.id), "child_id": str(child.id)},
+                initial_language_name=(
+                    (_language_override(child.language_code) or {}).get(
+                        "initial_language_name"
+                    )
+                ),
+                client=self.client,
+            )
+            attempts[child.id] = attempt_id
+            start_reading(
+                connection, run_id=run.id, child_id=child.id, attempt_id=attempt_id
+            )
+        return ScheduleResult(
+            run_id=run.id,
+            mode=self.mode,
+            scheduled=len(children),
+            attempts=attempts,
+            notes=notes,
+        )
+
+
+def schedule_tonight(
+    connection: sqlite3.Connection,
+    run_id: int,
+    scheduler: Scheduler,
+) -> ScheduleResult:
+    """The Approve button. Both locks, in one place.
+
+    Raises :class:`~paathshaam.store.StoreError` when the run was already
+    approved, so pressing Approve twice cannot call a family twice.
+    """
+    run = get_run(connection, run_id)
+    school_class = get_class(connection, run.class_id)
+    children = children_to_call(connection, run.class_id)
+
+    if not children:
+        raise PermissionError(
+            f"nobody in {school_class.label} may be called: no parent has said "
+            "yes on a consent call yet. Nothing was scheduled."
+        )
+
+    # Refuses a second approval. Done before any call is placed.
+    run = approve_run(connection, run_id)
+
+    result = scheduler.schedule(connection, run, school_class, children)
+    if result.campaign_id:
+        from .store import set_run_campaign
+
+        set_run_campaign(connection, run_id, result.campaign_id)
+    for note in result.notes:
+        add_run_note(connection, run_id, note)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# What comes back.
+# ---------------------------------------------------------------------------
+
+
+def reading_for_outcome(
+    connection: sqlite3.Connection,
+    outcome: CampaignOutcome | CallOutcome,
+    *,
+    run_id: int | None = None,
+) -> tuple[int, int] | None:
+    """Find the (reading id, child id) an arriving webhook belongs to.
+
+    A campaign payload carries our own ``user_identifier``, which is the child's
+    id; an instant-outbound payload carries the ``attempt_id`` the call was
+    placed with, and its metadata.  Both are matched here so one webhook
+    endpoint can take either.
+    """
+    child_id: int | None = None
+    resolved_run = run_id
+
+    if isinstance(outcome, CampaignOutcome):
+        if outcome.user_identifier and outcome.user_identifier.isdigit():
+            child_id = int(outcome.user_identifier)
+        metadata = outcome.metadata or {}
+        if resolved_run is None and str(metadata.get("run_id", "")).isdigit():
+            resolved_run = int(metadata["run_id"])
+    else:
+        metadata = outcome.metadata or {}
+        if str(metadata.get("child_id", "")).isdigit():
+            child_id = int(metadata["child_id"])
+        if resolved_run is None and str(metadata.get("run_id", "")).isdigit():
+            resolved_run = int(metadata["run_id"])
+
+    if child_id is not None and resolved_run is not None:
+        row = reading_for_child(connection, resolved_run, child_id)
+        if row is not None:
+            return int(row["id"]), child_id
+
+    # Instant outbound, or a campaign payload whose metadata did not survive:
+    # the attempt id is the other way in.
+    row = connection.execute(
+        """
+        SELECT id, child_id FROM readings
+        WHERE attempt_id = ? ORDER BY id DESC LIMIT 1
+        """,
+        (outcome.attempt_id,),
+    ).fetchone()
+    if row is not None:
+        return int(row["id"]), int(row["child_id"])
+    return None
+
+
+def record_not_reached(
+    connection: sqlite3.Connection,
+    reading_id: int,
+    outcome: CampaignOutcome | CallOutcome,
+) -> None:
+    """Record a call with no reading in it, unless a retry is still to come.
+
+    A campaign that is going to ring this family again has not finished with
+    them, so the reading is left waiting rather than written off: the teacher
+    must not read "nobody answered" at 7:05 for a call that connects at 7:30.
+    """
+    if isinstance(outcome, CampaignOutcome) and outcome.will_retry:
+        return
+    status = (
+        outcome.connectivity_status
+        if isinstance(outcome, CampaignOutcome)
+        else outcome.status
+    )
+    save_not_reached(
+        connection,
+        reading_id,
+        reason=outcome.describe(),
+        call_status=status,
+        attempt_id=outcome.attempt_id,
+    )
+
+
+def score_recording(
+    recording: Path,
+    passage_text: str,
+    language_code: str,
+    config: ScoringConfig,
+    work_dir: Path,
+    *,
+    client: Any | None = None,
+) -> tuple[ReadingReport, int]:
+    """Keep the caller's channel of one recording and score it.
+
+    Returns the report and how many channels the recording had, so the result
+    can say whether the agent really was on its own channel.
+    """
+    from .scoring import score_reading  # late: audio deps are heavy
+
+    passage_path = work_dir / "passage.txt"
+    passage_path.parent.mkdir(parents=True, exist_ok=True)
+    passage_path.write_text(passage_text, encoding="utf-8")
+
+    caller_wav, channels = extract_caller_channel(
+        recording, work_dir / "caller_channel.wav"
+    )
+    report = score_reading(
+        caller_wav,
+        passage_path,
+        language_code,
+        config,
+        work_dir=work_dir / "scoring",
+        client=client,
+    )
+    if channels == 1:
+        report.notes.append(
+            "the recording had only one channel, so the agent's voice could not "
+            "be separated from the child's"
+        )
+    else:
+        report.notes.append(
+            f"kept the caller's channel of a {channels}-channel recording; the "
+            "agent's voice was not scored"
+        )
+    return report, channels
+
+
+def score_and_save(
+    connection: sqlite3.Connection,
+    *,
+    reading_id: int,
+    run: Run,
+    interaction_id: str,
+    call_config: VoiceAgentConfig,
+    config: ScoringConfig | None = None,
+    call_status: str | None = None,
+    client: Any | None = None,
+) -> ReadingReport:
+    """Download one call's recording, score it, save the result, delete the audio.
+
+    The work directory holds every copy of the child's voice this makes - the
+    stereo download, the caller's channel, the 8 kHz copy - and is removed in
+    the ``finally``, so no audio outlives the scoring even when it fails.
+    """
+    config = config or ScoringConfig.from_env()
+    work_dir = Path(tempfile.mkdtemp(prefix="paathshaam_reading_"))
+    try:
+        recording = download_recording(
+            call_config, interaction_id, work_dir / "call_stereo.wav"
+        )
+        report, _channels = score_recording(
+            recording,
+            run.passage_text,
+            run.language_code,
+            config,
+            work_dir,
+            client=client,
+        )
+        save_score(
+            connection,
+            reading_id,
+            report,
+            interaction_id=interaction_id,
+            call_status=call_status,
+            source="recording",
+        )
+        finish_run_if_complete(connection, run.id)
+        return report
+    finally:
+        # CLAUDE.md: a child's audio is never kept longer than it takes to score
+        # it, and only scores and word results are kept.
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
+def handle_outcome(
+    connection: sqlite3.Connection,
+    outcome: CampaignOutcome | CallOutcome,
+    *,
+    call_config: VoiceAgentConfig | None = None,
+    config: ScoringConfig | None = None,
+    run_id: int | None = None,
+    client: Any | None = None,
+) -> str:
+    """One finished call, from webhook to saved result. Returns what happened.
+
+    This is what the webhook endpoint does in the background: find the reading,
+    and either score the recording or record why there is nothing to score.
+    """
+    found = reading_for_outcome(connection, outcome, run_id=run_id)
+    if found is None:
+        return (
+            f"no reading matches attempt {outcome.attempt_id}; it was ignored"
+        )
+    reading_id, child_id = found
+
+    row = connection.execute(
+        "SELECT run_id FROM readings WHERE id = ?", (reading_id,)
+    ).fetchone()
+    run = get_run(connection, int(row["run_id"]))
+
+    if not outcome.has_recording:
+        record_not_reached(connection, reading_id, outcome)
+        finish_run_if_complete(connection, run.id)
+        return f"child {child_id}: {outcome.describe()}"
+
+    if call_config is None:
+        return (
+            f"child {child_id}: the call connected but there is no Voice Agents "
+            "configuration to download the recording with"
+        )
+
+    assert outcome.interaction_id is not None
+    status = (
+        outcome.connectivity_status
+        if isinstance(outcome, CampaignOutcome)
+        else outcome.status
+    )
+    try:
+        report = score_and_save(
+            connection,
+            reading_id=reading_id,
+            run=run,
+            interaction_id=outcome.interaction_id,
+            call_config=call_config,
+            config=config,
+            call_status=status,
+            client=client,
+        )
+    except (VoiceAgentError, AudioError, ValueError, OSError) as exc:
+        save_not_reached(
+            connection,
+            reading_id,
+            reason=f"the call connected but could not be scored: {exc}",
+            call_status=status,
+            attempt_id=outcome.attempt_id,
+        )
+        finish_run_if_complete(connection, run.id)
+        return f"child {child_id}: could not be scored ({exc})"
+
+    wcpm = "no timing" if report.wcpm is None else f"{report.wcpm:.0f} wcpm"
+    return f"child {child_id}: scored, {wcpm}"
