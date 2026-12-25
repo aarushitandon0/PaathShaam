@@ -4,9 +4,13 @@
 # Sarvam: Saaras speech-to-text and transliteration.
 sarvamai>=0.1.52,<0.2
 
-# Teacher's page API (only a health check so far).
+# The teacher's page API and the local endpoint Sarvam posts a finished call to.
 fastapi>=0.115
 uvicorn[standard]>=0.30
+
+# The Voice Agents APIs under apps.sarvam.ai are plain HTTPS, not part of the
+# sarvamai SDK, so they are called directly.
+httpx>=0.27
 
 # Audio: 8 kHz mono conversion and silence splitting. No ffmpeg needed;
 # soundfile bundles libsndfile, which reads WAV, FLAC, OGG, OPUS and MP3.

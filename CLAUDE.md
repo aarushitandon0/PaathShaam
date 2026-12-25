@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Instructions for Claude Code working in this repository. Read PROJECT.md and docs/STORY.md and docs/METHODOLOGY.md before starting any task.
+Instructions for Claude Code working in this repository. Read PROJECT.md, STORY.md and METHODOLOGY.md (all in the repository root) before starting any task.
 
 ## Hard rules
 

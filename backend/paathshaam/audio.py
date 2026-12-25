@@ -272,3 +272,52 @@ def split_for_transcription(
             )
         )
     return chunks
+
+
+#: A Sarvam Voice Agents recording is one stitched stereo WAV with the caller
+#: (the family's phone) on the left channel and the agent on the right. Verified
+#: against https://docs.sarvam.ai/voice-agents/monitor/call-recordings (read
+#: 25 Dec 2026), where the StitchedAudioCompleted event logs
+#: ``channel_layout: {"left": "user", "right": "agent"}``.
+CALLER_CHANNEL = 0
+AGENT_CHANNEL = 1
+
+
+def extract_caller_channel(
+    source: str | Path,
+    destination: str | Path,
+    *,
+    channel: int = CALLER_CHANNEL,
+) -> tuple[Path, int]:
+    """Keep only the caller's channel of a call recording.
+
+    The agent's voice is on its own channel, so taking the caller's channel -
+    rather than mixing the two down - leaves the child's reading on its own.
+    Mixing would put the agent's greeting into the transcript and could have a
+    child marked wrong for words the agent said.
+
+    A mono recording is passed through unchanged, because there is nothing to
+    separate. The returned channel count lets the caller say so in the report.
+
+    Returns the mono WAV (at the recording's own sample rate; converting to
+    8 kHz is `to_phone_audio`'s job) and how many channels the recording had.
+    """
+    samples, sample_rate = load_audio(source)
+    channels = samples.shape[1]
+
+    if channel < channels:
+        # A mono recording has only channel 0, which is the caller's by default,
+        # so it passes straight through.
+        picked = samples[:, channel]
+    else:
+        raise AudioError(
+            f"{Path(source).name} has {channels} channel(s), so there is no "
+            f"channel {channel} to take the caller from"
+        )
+
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(
+        str(destination), picked.astype(np.float32), sample_rate, subtype="PCM_16"
+    )
+    return destination, channels

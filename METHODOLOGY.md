@@ -4,15 +4,45 @@ The scoring is the technical heart of Paathshaam. It has to be fair to the child
 
 ## 1. Getting clean audio
 
-- Each reading call is recorded by Sarvam Voice Agents with the caller and the agent on separate channels. Paathshaam downloads the recording and keeps only the child's channel, so the agent's voice and most room noise are left out.
-- The audio is treated as phone quality (8 kHz mono). During development every test recording is converted to this, so accuracy is measured on the same kind of audio the real calls produce.
-- Saaras takes about 30 seconds per standard request, so readings are split at natural pauses using silence detection, and each chunk keeps its time offset so the timings can be joined back up. The batch API is the alternative for long readings.
+- Each reading call is recorded by Sarvam Voice Agents as one stitched stereo
+  WAV, with the **caller on the left channel and the agent on the right**.
+  Paathshaam downloads it from the Analytics recordings endpoint and keeps only
+  the left channel, so the agent's voice and most room noise are left out.
+- The audio is treated as phone quality (8 kHz mono). Voice Agents hands
+  telephony recordings back at 11.025 kHz, and during development every test
+  recording is converted to 8 kHz mono too, so accuracy is measured on the same
+  kind of audio the real calls produce.
+- A synchronous Saaras request takes at most 30 seconds of audio, and a child
+  reading a textbook page takes a minute or more. So **readings longer than 30
+  seconds go to the Saaras Batch API by default**, which takes the whole
+  recording in one job (up to two hours) and returns word timestamps on the
+  file's own timeline, with no splicing of offsets. Only readings that already
+  fit inside one request use the synchronous endpoint; splitting at silences is
+  kept as a fallback for when the batch job fails or is turned off.
 
 ## 2. Writing down exactly what the child said
 
-- Each chunk goes to Saaras in **verbatim mode**, so the transcript keeps the child's mistakes instead of correcting them into the right word.
-- The words of tonight's passage are passed as **keyterms**, which helps Saaras recognise the words the child is meant to read, including names and less common words.
-- Saaras returns **word-level timestamps**, which give each word's start and end time.
+- The reading goes to Saaras in **verbatim mode**, so the transcript keeps the
+  child's mistakes instead of correcting them into the right word. Verbatim is
+  available on both the synchronous and the batch endpoint, and Paathshaam uses
+  it on both.
+- The words of tonight's passage are passed as **keyterms**, which helps Saaras
+  recognise the words the child is meant to read, including names and less
+  common words. Saaras accepts **at most 50 keyterms of 64 characters each**,
+  and only on `saaras:v4`. A textbook page usually has more than 50 distinct
+  words, so `choose_keyterms` spends the 50 slots where recognition needs the
+  help: it normalises each passage word, drops anything shorter than two
+  letters, drops a built-in list of Hindi, Marathi and English function words
+  ("और", "आहे", "the"), keeps one entry per distinct word, and then ranks what
+  is left **longest normalised form first, ties broken alphabetically** so the
+  same page always produces the same 50. Names and long uncommon words win the
+  slots; "और" does not. The teacher's report says so whenever a page had more
+  distinct words than slots.
+- Saaras returns **word-level timestamps** - a `words` list of `{text, start,
+  end}` - which give each word's start and end time in seconds. This needs
+  `saaras:v4` and `timestamp_granularity="word"`, and it works in verbatim
+  mode. A word Saaras could not time comes back with `start` and `end` as null,
+  and an untimed word is never marked wrong.
 
 ## 3. Putting both texts in the same form
 
@@ -20,13 +50,46 @@ The scoring is the technical heart of Paathshaam. It has to be fair to the child
 
 ## 4. Lining the child's words up against the page
 
-- The two word lists are aligned with a sequence alignment (Needleman-Wunsch style), where an exact match scores highest, a near match (small edit distance after normalisation) scores partly, and an insertion or skip costs a penalty.
+- The two word lists are aligned with a sequence alignment (Needleman-Wunsch
+  style), where an exact match scores highest, a near match (small edit distance
+  after normalisation) scores partly, and an insertion or skip costs a penalty.
 - Each word of the printed passage then gets one status:
   - **Correct:** the child said this word.
-  - **Wrong:** the child said a different word in its place, and the app is confident about what was said.
+  - **Wrong:** the child said a different word in its place, and the app has no
+    reason to doubt what it heard.
   - **Skipped:** the child left this word out.
-  - **Unsure:** the transcript for this word has low confidence or the audio is unclear, so the app does not judge it.
-- The "unsure" rule protects the child: a word the app may have misheard is never counted as wrong, and the teacher sees it in grey rather than red.
+  - **Unsure:** the app will not judge this word.
+
+### How "unsure" is actually decided
+
+This plan originally assumed Saaras returns a confidence score per word. **It
+does not.** The documented response carries only `text`, `start` and `end` per
+word; the only confidence-like field, `language_probability`, is about the
+detected language and not about the transcript. So "unsure" is decided from
+three signals the engine can measure for itself, checked in this order:
+
+1. **A near miss.** When the word Saaras heard is between
+   `unsure_similarity` (0.60) and `correct_similarity` (0.85) alike to the
+   printed word, the app cannot tell a child's slip from a mishearing, so the
+   word is unsure rather than wrong.
+2. **One letter away from the printed word.** A short word loses half its
+   similarity to a single letter: "ने" heard as "ना" is only 50% alike, which
+   would fall below the near-miss band. One letter is exactly what a phone line
+   invents, so any word within `unsure_max_edit_distance` (1) letters of the
+   printed word is unsure whatever the similarity says.
+3. **Audio that is not clear above this call's noise floor.** A phone line is
+   never silent, so each word's loudest frame is measured against the 10th
+   percentile of the call's own frame energy. A word sitting fewer than
+   `min_clarity_db` (6 dB) above that floor is unsure. So is a word with no
+   timestamp, a word touching a cut made without a pause, and a gap in the
+   reading whose neighbouring words have either problem.
+
+A word that is clearly correct stays correct even over bad audio: the rule only
+ever protects the child, and never takes a correct word away.
+
+- Unsure words are left out of **both halves** of the accuracy fraction, so they
+  neither help nor hurt the child, and the teacher sees them in grey rather than
+  red.
 
 ## 5. Reading speed
 
@@ -35,7 +98,11 @@ The scoring is the technical heart of Paathshaam. It has to be fair to the child
 
 ## 6. The teacher's list
 
-- A child is flagged as needing help when their WCPM is below the grade-level target the teacher's state uses, or when the share of wrong and skipped words passes a set threshold. Both values can be changed.
+- A child is flagged as needing help when their WCPM is below the grade-level
+  target the teacher's state uses, or when the share of wrong and skipped words
+  passes a set threshold. The default target is **60 words correct per minute**,
+  which is NIPUN Bharat's goal for the end of Class 3, and the default error
+  share is 20%. Both values can be changed per run or per state.
 - Children who were not reached, or who said they did not have the book, appear separately with that reason instead of a score.
 
 ## 7. Honest limits

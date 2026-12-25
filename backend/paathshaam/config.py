@@ -53,6 +53,19 @@ def get_api_key() -> str:
     return key
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    """Read a yes/no setting from the environment."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    lowered = raw.strip().lower()
+    if lowered in {"1", "true", "yes", "on"}:
+        return True
+    if lowered in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be true or false, got {raw!r}")
+
+
 def _env_float(name: str, default: float) -> float:
     raw = os.environ.get(name)
     if raw is None or not raw.strip():
@@ -86,13 +99,30 @@ class ScoringConfig:
     #: floor is unsure rather than wrong or skipped.
     min_clarity_db: float = 6.0
     #: Words correct per minute below which the teacher sees "needs help".
-    wcpm_target: float = 45.0
+    #: 60 is NIPUN Bharat's Class 3 goal: the mission's Lakshya for the end of
+    #: Class 3 is reading a grade-level text aloud at 60 words per minute with
+    #: comprehension, so that is the default a Class 3 teacher is measured
+    #: against.  A teacher whose state uses a different target changes it with
+    #: PAATHSHAAM_WCPM_TARGET or --wcpm-target.
+    wcpm_target: float = 60.0
     #: Share of (wrong + skipped) passage words above which the child needs help.
     max_error_rate: float = 0.20
     #: Saaras model.  Word timestamps and keyterms need saaras:v4.
     stt_model: str = "saaras:v4"
     #: Seconds of audio per synchronous Saaras request.  The API's hard limit is 30.
     max_chunk_seconds: float = 28.0
+    #: Readings longer than this go to the Saaras Batch API instead of being cut
+    #: into synchronous requests.  30 is the synchronous endpoint's hard limit,
+    #: so in practice every real reading of a textbook page takes the batch
+    #: route and keeps one unbroken timeline of word timestamps.
+    batch_over_seconds: float = 30.0
+    #: Set false to force the synchronous, split-at-pauses route even for a long
+    #: reading (useful when a batch job is queued behind others).
+    use_batch: bool = True
+    #: Seconds between polls of a batch job's status.
+    batch_poll_seconds: float = 5.0
+    #: Seconds to wait for a batch job before giving up on it.
+    batch_timeout_seconds: float = 900.0
 
     @classmethod
     def from_env(cls) -> "ScoringConfig":
@@ -118,6 +148,16 @@ class ScoringConfig:
             max_chunk_seconds=_env_float(
                 "PAATHSHAAM_MAX_CHUNK_SECONDS", cls.max_chunk_seconds
             ),
+            batch_over_seconds=_env_float(
+                "PAATHSHAAM_BATCH_OVER_SECONDS", cls.batch_over_seconds
+            ),
+            use_batch=_env_bool("PAATHSHAAM_USE_BATCH", cls.use_batch),
+            batch_poll_seconds=_env_float(
+                "PAATHSHAAM_BATCH_POLL_SECONDS", cls.batch_poll_seconds
+            ),
+            batch_timeout_seconds=_env_float(
+                "PAATHSHAAM_BATCH_TIMEOUT_SECONDS", cls.batch_timeout_seconds
+            ),
         )
 
     def __post_init__(self) -> None:
@@ -131,6 +171,10 @@ class ScoringConfig:
                 "max_chunk_seconds must be in (0, 30]: Saaras accepts at most "
                 "30 seconds per synchronous request"
             )
+        if self.batch_over_seconds <= 0:
+            raise ValueError("batch_over_seconds must be greater than 0")
+        if self.batch_poll_seconds <= 0 or self.batch_timeout_seconds <= 0:
+            raise ValueError("the batch poll and timeout must be greater than 0")
 
     def as_dict(self) -> dict[str, Any]:
         """Thresholds as plain JSON-safe values, for the report."""

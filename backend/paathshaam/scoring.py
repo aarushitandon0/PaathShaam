@@ -1,7 +1,13 @@
 """The whole scoring run: a recording and a page in, one child's report out.
 
-    phone audio -> chunks at pauses -> Saaras verbatim words
+    phone audio -> Saaras verbatim words (batch job, or chunks at pauses)
       -> one script -> alignment -> per-word status -> WCPM -> needs help
+
+A reading longer than `batch_over_seconds` (30, the synchronous endpoint's hard
+limit) goes to the Saaras Batch API in one piece, which is the normal case for a
+textbook page; shorter readings go in a single synchronous request. If the batch
+job fails the run falls back to splitting the reading at its pauses, so a
+transcript is still produced.
 
 Each stage lives in its own module; this one only wires them together and
 decides what to tell the owner about the run.
@@ -27,12 +33,14 @@ from .normalize import (
     split_words,
     to_common_script,
 )
+from .sarvam_client import SarvamCallFailed
 from .transcribe import (
     MAX_KEYTERMS,
     choose_keyterms,
     measure_clarity,
     transcribe_chunks,
 )
+from .transcribe_batch import transcribe_whole_reading
 
 
 def read_passage(path: str | Path) -> str:
@@ -40,21 +48,72 @@ def read_passage(path: str | Path) -> str:
     return Path(path).read_text(encoding="utf-8")
 
 
-def prepare_audio(
+def to_phone_quality(
     source: str | Path,
     work_dir: Path,
     *,
     telephone_filter: bool = False,
-) -> tuple[Path, list[Any]]:
-    """Convert a recording to phone quality and split it at pauses.
-
-    Returns the 8 kHz mono WAV and its chunks, each carrying its time offset.
-    """
+) -> Path:
+    """Convert a recording to the 8 kHz mono WAV every later stage works on."""
     work_dir.mkdir(parents=True, exist_ok=True)
     phone_wav = work_dir / "phone_8k_mono.wav"
     to_phone_audio(source, phone_wav, telephone_filter=telephone_filter)
-    chunks = split_for_transcription(phone_wav, work_dir / "chunks")
-    return phone_wav, chunks
+    return phone_wav
+
+
+def transcribe_reading(
+    phone_wav: Path,
+    total_seconds: float,
+    language_code: str,
+    keyterms: list[str],
+    config: ScoringConfig,
+    work_path: Path,
+    *,
+    client: Any | None = None,
+) -> tuple[list[SpokenWord], list[str]]:
+    """Get the child's words, by the batch route or the synchronous one.
+
+    A reading over `batch_over_seconds` goes to the Saaras Batch API, which
+    takes the whole recording and returns one unbroken timeline. If that job
+    fails, the reading is split at its pauses and sent synchronously instead,
+    so a failed job costs accuracy at the cuts rather than the whole reading.
+    """
+    notes: list[str] = []
+    use_batch = config.use_batch and total_seconds > config.batch_over_seconds
+
+    if use_batch:
+        try:
+            spoken, batch_notes = transcribe_whole_reading(
+                phone_wav,
+                language_code,
+                keyterms,
+                config,
+                work_path / "batch_output",
+                client=client,
+            )
+            return spoken, batch_notes
+        except SarvamCallFailed as exc:
+            notes.append(
+                f"{exc} - falling back to splitting the reading at its pauses"
+            )
+
+    chunks = split_for_transcription(
+        phone_wav, work_path / "chunks", max_chunk_seconds=config.max_chunk_seconds
+    )
+    notes.append(
+        f"transcribed as {len(chunks)} synchronous Saaras request(s), split at "
+        "pauses"
+    )
+    if any(c.hard_cut_start or c.hard_cut_end for c in chunks):
+        notes.append(
+            "at least one chunk had to be cut without a pause; the words at "
+            "those cuts are unsure, never wrong"
+        )
+    spoken, stt_notes = transcribe_chunks(
+        chunks, language_code, keyterms, config, client=client
+    )
+    notes.extend(stt_notes)
+    return spoken, notes
 
 
 def normalise_for_alignment(
@@ -205,20 +264,12 @@ def score_reading(
         work_path = Path(work_dir)
 
     try:
-        phone_wav, chunks = prepare_audio(
+        phone_wav = to_phone_quality(
             audio_path, work_path, telephone_filter=telephone_filter
         )
         samples, sample_rate = load_audio(phone_wav)
         total_seconds = samples.shape[0] / sample_rate
-        notes.append(
-            f"{total_seconds:.1f}s of audio at {PHONE_SAMPLE_RATE} Hz mono, "
-            f"in {len(chunks)} chunk(s)"
-        )
-        if any(c.hard_cut_start or c.hard_cut_end for c in chunks):
-            notes.append(
-                "at least one chunk had to be cut without a pause; the words at "
-                "those cuts are unsure, never wrong"
-            )
+        notes.append(f"{total_seconds:.1f}s of audio at {PHONE_SAMPLE_RATE} Hz mono")
 
         keyterms = choose_keyterms(passage_words)
         distinct = len({normalize_word(w) for w in passage_words})
@@ -229,8 +280,14 @@ def score_reading(
                 "distinctive were sent"
             )
 
-        spoken_words, stt_notes = transcribe_chunks(
-            chunks, language_code, keyterms, config, client=client
+        spoken_words, stt_notes = transcribe_reading(
+            phone_wav,
+            total_seconds,
+            language_code,
+            keyterms,
+            config,
+            work_path,
+            client=client,
         )
         notes.extend(stt_notes)
 

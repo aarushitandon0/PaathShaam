@@ -2,8 +2,9 @@
 
 Two short Class 3 level passages to record children reading, one in Hindi and
 one in Marathi. Each is about 60 words, which is roughly a minute of reading at
-the Class 3 target speed and therefore gets split into two or three Saaras
-requests.
+NIPUN Bharat's Class 3 target of 60 words correct per minute - past the 30
+seconds a synchronous Saaras request takes, so a reading of either goes to the
+Saaras Batch API in one piece.
 
 | File | Language | `--lang` | Words |
 |---|---|---|---|
@@ -17,9 +18,10 @@ instead.
 ## Recording over a real phone call
 
 1. Put the passage on a screen or print it for the child.
-2. Call the phone the child is on and record the call (any recorder; the real
-   system will get the recording from Sarvam Voice Agents, with the child on
-   their own channel).
+2. Call the phone the child is on and record the call (any recorder; a real
+   reading call is placed and scored by `python -m paathshaam.call_one`, which
+   gets the stereo recording from Sarvam Voice Agents and keeps the child's own
+   channel - see `agent/README.md`).
 3. Save the recording as WAV, MP3, FLAC, OGG or OPUS. For M4A, AMR or WMA,
    convert to WAV first.
 4. Score it:
