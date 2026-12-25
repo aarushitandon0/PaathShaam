@@ -1,0 +1,137 @@
+"""Configuration: the Sarvam key and every scoring threshold.
+
+The API key is read from the environment (``.env`` is loaded if present) and is
+never written to a log, an error message or the JSON output.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, asdict
+from pathlib import Path
+from typing import Any
+
+try:  # python-dotenv is in requirements.txt but the engine must not need it.
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - only hit when dotenv is absent
+    load_dotenv = None  # type: ignore[assignment]
+
+#: Where we look for a ``.env`` file: the repository root, one level above /backend.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def load_env(dotenv_path: Path | None = None) -> None:
+    """Load ``.env`` into the process environment, if python-dotenv is installed.
+
+    Existing environment variables always win, so an exported key or a CI secret
+    is not overwritten by a stale file.
+    """
+    if load_dotenv is None:
+        return
+    path = dotenv_path or (REPO_ROOT / ".env")
+    if path.exists():
+        load_dotenv(path, override=False)
+
+
+class MissingAPIKey(RuntimeError):
+    """Raised when a Sarvam call is attempted without ``SARVAM_API_KEY`` set."""
+
+
+def get_api_key() -> str:
+    """Return the Sarvam API key, or raise with instructions.
+
+    The key itself is never included in any exception message or log line.
+    """
+    load_env()
+    key = os.environ.get("SARVAM_API_KEY", "").strip()
+    if not key:
+        raise MissingAPIKey(
+            "SARVAM_API_KEY is not set. Copy .env.example to .env and put your "
+            "key from https://dashboard.sarvam.ai in it. "
+            "(Alignment and WCPM unit tests run without a key.)"
+        )
+    return key
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number, got {raw!r}") from exc
+
+
+@dataclass(frozen=True)
+class ScoringConfig:
+    """Every number the scorer can be tuned with.
+
+    The two similarity thresholds carry the fairness rule from METHODOLOGY.md:
+    a passage word is only marked *wrong* when the child clearly said something
+    else.  Anything in between, and anything said over unclear audio, is
+    *unsure* and shown to the teacher in grey.
+    """
+
+    #: At or above this word similarity (0..1) the word is correct.
+    correct_similarity: float = 0.85
+    #: Between ``unsure_similarity`` and ``correct_similarity`` the word is unsure.
+    unsure_similarity: float = 0.60
+    #: A word this many letters away from the printed word is unsure whatever
+    #: the similarity says.  A short word like "ने" heard as "ना" is only 50%
+    #: alike, but one letter is exactly what a phone line invents, so it must
+    #: not be marked wrong.
+    unsure_max_edit_distance: int = 1
+    #: A word whose audio sits fewer than this many dB above the call's noise
+    #: floor is unsure rather than wrong or skipped.
+    min_clarity_db: float = 6.0
+    #: Words correct per minute below which the teacher sees "needs help".
+    wcpm_target: float = 45.0
+    #: Share of (wrong + skipped) passage words above which the child needs help.
+    max_error_rate: float = 0.20
+    #: Saaras model.  Word timestamps and keyterms need saaras:v4.
+    stt_model: str = "saaras:v4"
+    #: Seconds of audio per synchronous Saaras request.  The API's hard limit is 30.
+    max_chunk_seconds: float = 28.0
+
+    @classmethod
+    def from_env(cls) -> "ScoringConfig":
+        """Build a config, letting ``PAATHSHAAM_*`` environment variables override."""
+        load_env()
+        return cls(
+            correct_similarity=_env_float(
+                "PAATHSHAAM_CORRECT_SIMILARITY", cls.correct_similarity
+            ),
+            unsure_similarity=_env_float(
+                "PAATHSHAAM_UNSURE_SIMILARITY", cls.unsure_similarity
+            ),
+            unsure_max_edit_distance=int(
+                _env_float(
+                    "PAATHSHAAM_UNSURE_MAX_EDIT_DISTANCE", cls.unsure_max_edit_distance
+                )
+            ),
+            min_clarity_db=_env_float("PAATHSHAAM_MIN_CLARITY_DB", cls.min_clarity_db),
+            wcpm_target=_env_float("PAATHSHAAM_WCPM_TARGET", cls.wcpm_target),
+            max_error_rate=_env_float("PAATHSHAAM_MAX_ERROR_RATE", cls.max_error_rate),
+            stt_model=os.environ.get("PAATHSHAAM_STT_MODEL", cls.stt_model).strip()
+            or cls.stt_model,
+            max_chunk_seconds=_env_float(
+                "PAATHSHAAM_MAX_CHUNK_SECONDS", cls.max_chunk_seconds
+            ),
+        )
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.unsure_similarity <= self.correct_similarity <= 1.0:
+            raise ValueError(
+                "thresholds must satisfy 0 <= unsure_similarity "
+                "<= correct_similarity <= 1"
+            )
+        if self.max_chunk_seconds <= 0 or self.max_chunk_seconds > 30:
+            raise ValueError(
+                "max_chunk_seconds must be in (0, 30]: Saaras accepts at most "
+                "30 seconds per synchronous request"
+            )
+
+    def as_dict(self) -> dict[str, Any]:
+        """Thresholds as plain JSON-safe values, for the report."""
+        return asdict(self)

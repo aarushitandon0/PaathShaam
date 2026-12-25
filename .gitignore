@@ -1,0 +1,28 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Working files
+out/
+*.wav.8k.wav
+chunks/
+
+# Recordings: never commit a child's audio
+recordings/
+*.mp3
+*.m4a
+*.ogg
+*.opus
+
+# OS
+.DS_Store
+Thumbs.db

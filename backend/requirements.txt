@@ -1,0 +1,21 @@
+# Paathshaam backend. Python 3.11 or newer.
+#   python -m pip install -r backend/requirements.txt
+
+# Sarvam: Saaras speech-to-text and transliteration.
+sarvamai>=0.1.52,<0.2
+
+# Teacher's page API (only a health check so far).
+fastapi>=0.115
+uvicorn[standard]>=0.30
+
+# Audio: 8 kHz mono conversion and silence splitting. No ffmpeg needed;
+# soundfile bundles libsndfile, which reads WAV, FLAC, OGG, OPUS and MP3.
+numpy>=1.26
+scipy>=1.11
+soundfile>=0.12
+
+# The API key comes from .env.
+python-dotenv>=1.0
+
+# Tests. The alignment and WCPM tests need no API key.
+pytest>=8.0
