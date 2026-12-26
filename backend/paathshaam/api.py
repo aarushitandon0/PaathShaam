@@ -4,7 +4,9 @@
 
 Four screens and one webhook, in the order a teacher meets them:
 
-* ``GET  /``                          her page (served from /frontend)
+* ``GET  /``                          the landing page (served from /frontend)
+* ``GET  /app``                       her own page, where she says tonight's page
+* ``GET  /demo``                      a shortcut to the demo class's morning list
 * ``POST /api/classes/{id}/register`` she photographs the class register page
 * ``POST /api/plan``                  she says or types "Class 3B, page 32"
 * ``POST /api/children/{id}/consent-call``     one consent call to one parent
@@ -56,7 +58,7 @@ from fastapi import (
     Request,
     UploadFile,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -98,6 +100,7 @@ from .register_fix import (
 )
 from .report import child_detail, morning_report
 from .sarvam_client import SarvamCallFailed, build_client
+from .seed import DEMO_CLASS_NUMBER, DEMO_SECTION
 from .store import (
     ConsentMissing,
     StoreError,
@@ -1210,6 +1213,21 @@ async def call_webhook(
     return {"received": attempt_id}
 
 
+def _demo_class_id(db: sqlite3.Connection) -> int | None:
+    """Class 3B, the one :mod:`paathshaam.seed` makes, if it is on the register.
+
+    ``None`` when nothing matches, which means "any class will do": a register
+    read off a photograph has real classes in it and no demo class at all.
+    """
+    for school_class in list_classes(db):
+        if (
+            school_class.class_number == DEMO_CLASS_NUMBER
+            and school_class.section == DEMO_SECTION
+        ):
+            return school_class.id
+    return None
+
+
 # ---------------------------------------------------------------------------
 # The teacher's page itself.
 # ---------------------------------------------------------------------------
@@ -1217,8 +1235,29 @@ async def call_webhook(
 if FRONTEND_DIR.exists():
 
     @app.get("/", include_in_schema=False)
+    def landing() -> FileResponse:
+        """The landing page: what Paathshaam is, for somebody who just arrived."""
+        return FileResponse(FRONTEND_DIR / "landing.html")
+
+    @app.get("/app", include_in_schema=False)
     def home() -> FileResponse:
-        return FileResponse(FRONTEND_DIR / "index.html")
+        """The teacher's own page, where she says tonight's page."""
+        return FileResponse(FRONTEND_DIR / "app.html")
+
+    @app.get("/demo", include_in_schema=False)
+    def demo_report(db: sqlite3.Connection = Depends(get_db)) -> RedirectResponse:
+        """The landing page's "See the demo class" button.
+
+        The demo class's newest evening, so the button can stay a plain link
+        with no run number baked into the markup.  Before any evening has been
+        planned there is no morning list to show yet, so she lands on her own
+        page instead, which is where one is made.
+        """
+        class_id = _demo_class_id(db)
+        for run in list_runs(db):
+            if class_id is None or run.class_id == class_id:
+                return RedirectResponse(f"/report.html?run={run.id}", status_code=302)
+        return RedirectResponse("/app?demo=no-run", status_code=302)
 
     app.mount(
         "/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend"

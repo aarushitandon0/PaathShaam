@@ -2,7 +2,7 @@
 
 Sunita teaches Class 3 at a government school near Pune, and she has 38 children in her class. She knows that some of them cannot really read yet, but she cannot sit and listen to 38 children read one by one, because each one takes about five minutes. So a proper reading check happens only a few times a year, and by the time she finds out that Aarav is stuck, months have gone by.
 
-With Paathshaam, Sunita says one sentence after school: "Class 3B, page 32." At seven in the evening every child's home gets a call. Aarav's mother answers on her basic phone, a friendly voice greets her in Marathi with Sunita's name and the school's name, and she hands the phone to Aarav. He reads page 32 aloud, says "done", and the voice tells him "well done" before the call ends.
+With PaathShaam, Sunita says one sentence after school: "Class 3B, page 32." At seven in the evening every child's home gets a call. Aarav's mother answers on her basic phone, a friendly voice greets her in Marathi with Sunita's name and the school's name, and she hands the phone to Aarav. He reads page 32 aloud, says "done", and the voice tells him "well done" before the call ends.
 
 The next morning Sunita opens her page and sees a short list. Six children need help today, and for each one she can see the exact words they got wrong. Aarav kept stumbling on "vidyarthi" and "baag", so she knows whom to sit with first and which words to practise with him.
 

@@ -1,4 +1,4 @@
-/* Shared helpers for the three screens.
+/* Shared helpers for the teacher's screens.
  *
  * No framework and no build step: the backend returns JSON, these functions
  * fetch it and the page puts it in the DOM. Everything that comes back from the
@@ -134,8 +134,47 @@ function fillList(element, items) {
   return (items || []).length;
 }
 
+/* A red pen circle, drawn the way a teacher draws one: round the word, not
+ * quite closed, and never twice the same. The wobble comes from a small
+ * deterministic generator so a word keeps its own circle across a redraw. */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function penCircle(seedText) {
+  let seed = 7;
+  for (const character of seedText) {
+    seed = (seed * 31 + character.codePointAt(0)) % 2147483647;
+  }
+  const next = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const j = () => next() * 6 - 3;
+  const d = `M ${10 + j()} ${24 + j()} C ${6 + j()} ${4 + j()} ${90 + j()} ${j()} `
+    + `${96 + j()} ${18 + j()} C ${100 + j()} ${36 + j()} ${14 + j()} ${42 + j()} `
+    + `${5 + j()} ${26 + j()} C ${2 + j()} ${14 + j()} ${36 + j()} ${4 + j()} `
+    + `${70 + j()} ${7 + j()}`;
+
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 44');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2.2');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.appendChild(path);
+  return svg;
+}
+
 /** Tonight's page with every word coloured, built from the scoring engine's
- *  own statuses. Returns a <p class="passage"> ready to insert. */
+ *  own statuses. Returns a <p class="passage"> ready to insert.
+ *
+ *  A wrong word gets the red pen round it, the way the teacher would mark it
+ *  on paper. Only a word the app is confident about is ever circled: an unsure
+ *  word stays grey and unmarked, because a bad phone line is not a mistake. */
 function renderScoredPassage(words) {
   const passage = document.createElement('p');
   passage.className = 'passage';
@@ -147,6 +186,9 @@ function renderScoredPassage(words) {
     const heard = word.heard && word.heard !== word.word
       ? `, heard "${word.heard}"` : '';
     span.title = `${word.status}${heard}${word.reason ? ' — ' + word.reason : ''}`;
+    if (word.status === 'wrong') {
+      span.appendChild(penCircle(`${word.word}${index}`));
+    }
     passage.appendChild(span);
   });
   return passage;

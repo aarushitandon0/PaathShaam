@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Paathshaam — this morning</title>
+<title>PaathShaam — this morning</title>
+<link rel="stylesheet" href="vendor/fonts.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
 <header class="site">
-  <h1><a href="/">Paathshaam</a></h1>
+  <h1><a href="/app">पाठशाम</a></h1>
   <p>Who to sit with today, and on which words.</p>
-  <nav><a href="/">Tonight</a></nav>
+  <nav><a href="/app">Tonight</a> <a href="/">What this is</a></nav>
 </header>
 
 <main>
@@ -140,8 +141,10 @@ function reportRow(row) {
 
   details.appendChild(summary);
 
+  // One child's page is a page of her notebook: ruled paper, a red margin
+  // rule, and the words she got wrong circled in red pen.
   const detail = document.createElement('div');
-  detail.className = 'detail';
+  detail.className = 'detail notebook';
   detail.textContent = 'Loading the page…';
   details.appendChild(detail);
 

@@ -108,13 +108,13 @@ No deployment is needed: a deployment connects an agent to a number for
 
 - **Recordings** need nothing switched on: every connected call is recorded as
   one stitched stereo WAV, with the caller on the left channel and the agent on
-  the right, and `enable_stitched_audio` is on by default. Paathshaam downloads
+  the right, and `enable_stitched_audio` is on by default. PaathShaam downloads
   it through the Analytics API with your API key, so **public signed URLs can
   stay off** (they are off by default, Owner-only, and such links expire after
   14 days).
 - **Retention**: Settings → Workspace → **Data policy**. Until an Owner sets a
   period, **nothing is deleted automatically and recordings are kept
-  indefinitely**. Paathshaam deletes its own copy of each recording as soon as
+  indefinitely**. PaathShaam deletes its own copy of each recording as soon as
   it has scored it, but Sarvam's copy stays as long as this setting says. Set
   the shortest period you can live with — Voice Agents does not support zero
   retention, so **1 day** is the floor. Changes are not retroactive.
@@ -151,7 +151,7 @@ voice, a new agent - then put `consent_agent.yaml` into it:
   `backend/paathshaam/consent_call.py` and must match exactly.
 - **Variables → Output**: **one** variable, `consent`, as an **Enum** with the
   values `yes`, `no`, `unclear` and `stop`, and the extraction prompt from the
-  YAML copied in full. This single field is the whole consent rule: Paathshaam
+  YAML copied in full. This single field is the whole consent rule: PaathShaam
   reads it from the webhook's `final_agent_variables` and **only** the value
   `yes` sets a flag. The extraction prompt is deliberately strict - "when in
   doubt, answer unclear, never guess yes" - because a missed yes costs one more
@@ -213,7 +213,7 @@ the same `SARVAM_*` settings the single call already needs. Nothing new goes in
 `.env` except `PAATHSHAAM_WEBHOOK_BASE`, and the agent, the connection and the
 committed version are the ones from steps 1 to 3 above.
 
-What Paathshaam asks for, and why:
+What PaathShaam asks for, and why:
 
 | Setting | Value | Why |
 |---|---|---|
@@ -263,7 +263,7 @@ What Paathshaam asks for, and why:
 - **A campaign has no documented "start now".** It is created in `scheduled`
   status and starts itself when `start_timestamp` is reached. So approving at
   7:05 pm for a 7:00 pm run would leave a campaign that has already missed its
-  own start. Paathshaam now refuses to create one: `POST /approve` answers 409
+  own start. PaathShaam now refuses to create one: `POST /approve` answers 409
   with a choice, the run stays a draft, and the teacher's screen offers **start
   now** or a time she picks. Nothing reaches Sarvam until she answers.
 - **Ten concurrent campaigns per workspace**, counting active and scheduled

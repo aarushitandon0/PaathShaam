@@ -1,8 +1,34 @@
-# Paathshaam
+<div align="center">
 
-In a government school class of 38 children, most children get to read aloud to their teacher only a few times a year. Paathshaam changes that by calling every child's home at seven in the evening, so each child reads that day's textbook page aloud on an ordinary phone call, and the next morning the teacher sees which children need help and the exact words each of them got stuck on.
+# पाठशाम · PaathShaam
+
+**A phone call that hears every child in a class read their textbook page aloud each evening, and shows the teacher the next morning who needs help and on which words.**
 
 Built for the Sarvam AI Year-End Hackathon 2026, in the *Read More Books* track.
+
+![The landing page: a street at dusk, the name, and the evening's clock](docs/images/landing-hero.png)
+
+</div>
+
+In a government school class of 38 children, most children get to read aloud to their teacher only a few times a year. PaathShaam changes that by calling every child's home at a time the teacher picks, so each child reads that day's textbook page aloud on an ordinary phone call, and the next morning the teacher sees which children need help and the exact words each of them got stuck on.
+
+---
+
+## See it move
+
+These are recorded from the running app, not mock-ups. Every name is made up.
+
+| The evening begins | The child reads |
+|---|---|
+| ![38 windows light up one by one as each home is called](docs/images/landing-evening.gif) | ![the child's voice becoming words on the textbook page, each one marked](docs/images/landing-reading.gif) |
+| The clock moves and each of the 38 windows lights as that home gets its call. The time is the teacher's to choose; seven is only the example on the page. | Saaras writes down what the child actually said, and every word lands on the printed page marked correct, wrong, skipped or unsure. |
+
+| The morning list |
+|---|
+| ![the notebook page sliding up, with a red pen circling each wrong word](docs/images/landing-morning.gif) |
+| The next morning the list is already waiting, with the slowest reader at the top and the red pen round the words to practise. |
+
+> **The demo video** of a real evening — the teacher speaking, a phone ringing, a child reading — is recorded separately and linked here once a Sarvam phone number clears KYC. Nothing in this repository fakes a ringing phone; see [what is real and what is simulated](#what-is-real-and-what-is-simulated).
 
 ---
 
@@ -10,7 +36,7 @@ Built for the Sarvam AI Year-End Hackathon 2026, in the *Read More Books* track.
 
 Sunita teaches Class 3 at a government school near Pune, and she has 38 children in her class. She knows that some of them cannot really read yet, but listening to one child read takes about five minutes, so she can only do a proper reading check a few times a year. By the time she finds out that Aarav is stuck, months have gone by.
 
-With Paathshaam, Sunita says one sentence after school: *"Class 3B, Hindi, page 32, aaj shaam saat baje."* At seven in the evening, Aarav's mother gets a call on her basic phone. A friendly voice greets her in Marathi, using Sunita's name and the school's name, and asks her to hand the phone to Aarav. He reads page 32 aloud, the voice thanks him, and the call ends.
+With PaathShaam, Sunita says one sentence after school: *"Class 3B, Hindi, page 32, aaj shaam saat baje."* At the time she picked, Aarav's mother gets a call on her basic phone. A friendly voice greets her in Marathi, using Sunita's name and the school's name, and asks her to hand the phone to Aarav. He reads page 32 aloud, the voice thanks him, and the call ends.
 
 The next morning Sunita opens one screen and sees that six children need help today, with the slowest reader at the top and the exact words each child got wrong. Aarav stumbled on "vidyarthi" and "baag", so she knows whom to sit with first and which words to practise with him.
 
@@ -20,11 +46,11 @@ The next morning Sunita opens one screen and sees that six children need help to
 
 2026-27 is the year by which NIPUN Bharat aims for every child in India to read by Class 3. In ASER 2024, however, only **23.4%** of Class 3 children in government schools could read a Class 2 text, and UDISE+ 2025-26 counts **1,00,843 schools with a single teacher**, where one person has to teach every class.
 
-The tools that exist today still work one child at a time. Wadhwani AI's oral reading assessment has reached 12.5 million students, which is a real achievement, but each child still reads into the teacher's own phone during school hours, so the teacher's time remains the limit. Paathshaam moves the reading to the evening at home, where it costs the teacher nothing, so she can hear every child every day instead of a few children a few times a year. All the numbers are sourced in [STORY.md](STORY.md#sources).
+The tools that exist today still work one child at a time. Wadhwani AI's oral reading assessment has reached 12.5 million students, which is a real achievement, but each child still reads into the teacher's own phone during school hours, so the teacher's time remains the limit. PaathShaam moves the reading to the evening at home, where it costs the teacher nothing, so she can hear every child every day instead of a few children a few times a year. All the numbers are sourced in [STORY.md](STORY.md#sources).
 
 ### Why a phone call rather than an app
 
-About 85.5% of Indian households own at least one smartphone (NSO, May 2025), but only about 48% of rural women own any mobile phone at all (Business Standard, May 2025), so the phone at home is often with the father during the day or is a basic phone. An evening call works on whatever phone the family has. Paathshaam never asks a parent or child to own a smartphone, install an app, open a link, use WhatsApp or read anything, because they only have to answer a phone call.
+About 85.5% of Indian households own at least one smartphone (NSO, May 2025), but only about 48% of rural women own any mobile phone at all (Business Standard, May 2025), so the phone at home is often with the father during the day or is a basic phone. An evening call works on whatever phone the family has. PaathShaam never asks a parent or child to own a smartphone, install an app, open a link, use WhatsApp or read anything, because they only have to answer a phone call.
 
 ---
 
@@ -46,15 +72,15 @@ A child is never marked wrong on a word the app might have misheard. Phone audio
 
 ## Languages
 
-Paathshaam works in **10 Indian languages**: Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi and Odia. The call greets the family in their own language, Saaras transcribes the child's reading in the language of the textbook, and Mayura transliteration puts the transcript and the printed page into the same script before they are compared, so a word is never marked wrong only because it came back in a different script. Testing so far has used Hindi textbook passages, and the other languages use the same pipeline.
+PaathShaam works in **10 Indian languages**: Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi and Odia. The call greets the family in their own language, Saaras transcribes the child's reading in the language of the textbook, and Mayura transliteration puts the transcript and the printed page into the same script before they are compared, so a word is never marked wrong only because it came back in a different script. Testing so far has used Hindi textbook passages, and the other languages use the same pipeline.
 
 ---
 
 ## How Sarvam is used
 
-Paathshaam is built on six Sarvam products, and each one does a job that the app could not do without it.
+PaathShaam is built on six Sarvam products, and each one does a job that the app could not do without it.
 
-| Product | What it does in Paathshaam | Where it is called |
+| Product | What it does in PaathShaam | Where it is called |
 |---|---|---|
 | **Voice Agents** (instant outbound) | Places one reading call and scores it end to end | [`voice_agent.py`](backend/paathshaam/voice_agent.py), [`call_one.py`](backend/paathshaam/call_one.py) |
 | **Voice Agents** (campaigns and cohorts) | Calls a whole class in one evening, with Sarvam managing the dialling rate and retries | [`campaign.py`](backend/paathshaam/campaign.py), [`calls.py`](backend/paathshaam/calls.py) |
@@ -70,13 +96,205 @@ Paathshaam is built on six Sarvam products, and each one does a job that the app
 
 ---
 
+## How it is put together
+
+One FastAPI app, one SQLite file and four screens with no build step. Everything
+outside that box is a Sarvam product or the family's own telephone.
+
+```mermaid
+flowchart TB
+    subgraph her["The teacher"]
+        T["Sunita's phone or laptop"]
+    end
+
+    subgraph app["PaathShaam - one FastAPI app"]
+        direction TB
+        UI["4 screens, no build step<br/>frontend/"]
+        API["paathshaam.api<br/>plan - approve - webhook - report"]
+        ENG["The scoring engine<br/>audio - transcribe - normalize - align - fluency"]
+        DB[("SQLite<br/>classes - children - consent<br/>readings - word results")]
+        UI --> API
+        API --> ENG
+        API <--> DB
+        ENG --> DB
+    end
+
+    subgraph sarvam["Sarvam"]
+        LLM["Sarvam 105B<br/>what she said"]
+        DOC["Document AI<br/>Parse and Extract"]
+        VA["Voice Agents<br/>campaigns and recordings"]
+        STT["Saaras<br/>verbatim + word times"]
+        TTS["Bulbul V4<br/>the voice on the call"]
+        MAY["Mayura<br/>one script"]
+    end
+
+    HOME["The family's phone<br/>any phone, no app"]
+
+    T --> UI
+    API --> LLM
+    API --> DOC
+    API --> VA
+    VA --> TTS
+    VA -. "rings" .-> HOME
+    HOME -. "the child reads" .-> VA
+    VA -- "webhook: this call is done" --> API
+    API --> STT
+    ENG --> MAY
+```
+
+### One evening, end to end
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor S as Sunita
+    participant A as PaathShaam
+    participant L as Sarvam 105B
+    participant D as Document AI
+    participant V as Voice Agents
+    actor P as Parent and child
+    participant R as Saaras
+
+    S->>A: presses the microphone, "Class 3B, page 32"
+    A->>L: what class, what page, what time?
+    L-->>A: class 3B, page 32, this evening
+    A->>D: Parse that one page of the textbook PDF
+    D-->>A: the printed passage
+    A-->>S: the page, the time, and exactly who will be called
+    Note over S,A: nothing is dialled until she presses Call tonight
+    S->>A: Call tonight
+    A->>V: one campaign, only children whose parents said yes
+    V->>P: rings at the time she picked, greets in their language
+    P-->>V: the child reads the page aloud
+    V-->>A: webhook, this call is finished
+    A->>V: fetch the recording, keep the child's channel
+    A->>R: verbatim, word timestamps, the page's keyterms
+    R-->>A: what the child actually said, word by word
+    A->>A: align, mark each word, work out words correct per minute
+    A->>A: delete every copy of the recording
+    S->>A: next morning, opens one page
+    A-->>S: 6 children need help, and the words each one got wrong
+```
+
+### How one reading is scored
+
+The rule the whole engine is built around: a child is never marked wrong on a
+word the app might have misheard. [METHODOLOGY.md](METHODOLOGY.md) has the full
+reasoning.
+
+```mermaid
+flowchart LR
+    REC["stereo recording<br/>caller on the left channel"] --> CH["keep the child's channel"]
+    CH --> HZ["8 kHz mono,<br/>the quality a phone line gives"]
+    HZ --> BATCH{"longer than<br/>30 seconds?"}
+    BATCH -- yes --> BA["Saaras Batch<br/>one timeline, no splicing"]
+    BATCH -- no --> SY["Saaras synchronous"]
+    BA --> TXT["verbatim transcript<br/>and a time on every word"]
+    SY --> TXT
+    PAGE["tonight's printed page"] --> KEY["50 keyterms:<br/>the longest, least common words"]
+    KEY --> BA
+    KEY --> SY
+    TXT --> NORM["Mayura: both texts<br/>into one script"]
+    PAGE --> NORM
+    NORM --> ALIGN["Needleman-Wunsch<br/>word alignment"]
+    ALIGN --> MARK["correct, wrong, skipped, unsure"]
+    MARK --> WCPM["words correct per minute,<br/>first spoken word to last"]
+    WCPM --> LIST["the morning list"]
+    REC -.-> DEL["deleted as soon as it is scored"]
+```
+
+Where "unsure" comes from, since Saaras returns no per-word confidence:
+
+```mermaid
+flowchart TD
+    W["a word of the printed page"] --> M{"did the child<br/>say this word?"}
+    M -- "clearly, yes" --> OK["correct"]
+    M -- "nothing there" --> SK["skipped"]
+    M -- "something else" --> N1{"0.60 to 0.85<br/>alike?"}
+    N1 -- yes --> U["unsure"]
+    N1 -- no --> N2{"one letter<br/>away?"}
+    N2 -- yes --> U
+    N2 -- no --> N3{"under 6 dB above<br/>this call's own<br/>noise floor?"}
+    N3 -- "yes, or no timestamp" --> U
+    N3 -- no --> WR["wrong"]
+    U --> OUT["grey, and left out of both<br/>halves of the accuracy fraction:<br/>it neither helps nor hurts the child"]
+```
+
+### Consent, and what is kept
+
+```mermaid
+flowchart LR
+    PH["a photo of the<br/>class register"] --> EX["Document AI Extract"]
+    EX --> CHK["she checks every row,<br/>and fixes one by saying it"]
+    CHK --> SAVE["saved with NO consent"]
+    PH -.-> DEL1["the photo is deleted<br/>the moment it is read"]
+    SAVE --> ASK["one consent call<br/>in the family's language"]
+    ASK --> ANS{"the parent's<br/>own answer"}
+    ANS -- "an explicit yes" --> YES["may be called"]
+    ANS -- "no, or unclear" --> NO["never called"]
+    ANS -- "stop" --> STOP["every child on that number,<br/>removed for good"]
+    YES --> CALL["this evening's call list"]
+```
+
+| Kept in the database | Never kept |
+|---|---|
+| the page's words and the result for each one | any audio, of a child or of the teacher |
+| what was heard in place of a wrong word | any transcript of a call |
+| words correct per minute, and the evening it belongs to | the register photograph |
+| a consent decision and one line about how it was made | a recording, once it has been scored |
+
+---
+
+## The four screens
+
+The teacher's screens and the landing page share one palette, one set of
+typefaces and the same four word colours, so the page that explains PaathShaam
+and the page she works in are visibly the same thing. Every colour, typeface and
+the paper grain itself are custom properties at the top of
+[`frontend/app.css`](frontend/app.css).
+
+### 1. Tonight's page, at `/app`
+
+She presses the microphone once and says the class and the page, or types it.
+
+![Tonight's page: a microphone button, a sentence box, the register and the last few evenings](docs/images/screen-tonight.png)
+
+### 2. The class list, at `class.html?class=1`
+
+The register read off a photograph, and who may be called. Nothing on this
+screen can give a child consent.
+
+![The class list: the register card, the consent card, and four children with their consent state](docs/images/screen-class.png)
+
+### 3. Check and approve, at `approve.html?run=1`
+
+The page, the time, and exactly who will be called and who will not. **This is
+the only screen in the app that can place a call.**
+
+![The approval screen: the passage, who will be called, and who will not and why](docs/images/screen-approve.png)
+
+### 4. This morning, at `report.html?run=1`
+
+One row per child, the ones who need help at the top. Tapping a child opens
+their own notebook page, with every word marked and the red pen round the words
+to practise.
+
+![The morning list with a child's notebook page open, wrong words circled in red pen](docs/images/screen-morning.png)
+
+It is built for a teacher holding a phone in a corridor, so every screen works
+down to 360 px wide:
+
+<img src="docs/images/screen-morning-phone.png" alt="The same notebook page on a 360 px phone screen" width="320">
+
+---
+
 ## What is real and what is simulated
 
 This section describes the project honestly as of this commit.
 
 ### Built and running against the live Sarvam APIs
 
-- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, covered by 538 unit tests that need no key.
+- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, covered by 545 unit tests that need no key.
 - **Tonight's page:** Sarvam 105B reading the teacher's sentence, Document AI Parse on the real NCERT PDF, and cleanup that removes headers, page furniture and exercises from the page.
 - **The register photo:** Document AI Extract with its per-field confidence, checks on each row, spoken corrections, and a save that creates every child with no consent.
 - **Placing calls:** instant outbound calls and campaigns are both built against the live APIs, along with downloading and scoring each recording when the webhook arrives.
@@ -108,7 +326,7 @@ These came from reading the docs carefully while building, and each one changed 
 
 ## Children's privacy
 
-Paathshaam records children reading, so every rule below is enforced in code and covered by tests.
+PaathShaam records children reading, so every rule below is enforced in code and covered by tests.
 
 - **Consent comes first, from the parent's own voice.** A child is called only after their parent said yes on a consent call. The consent flag is set in exactly one place, from that call's webhook, and no route, button or demo mode can set it. Every number the app dials passes a consent filter in both SQL and Python, in line with India's DPDP Act 2023, which requires a parent's consent before a child's data is processed.
 - **"Stop" is permanent.** If anyone says stop on any call, every child on that number is removed for good, and coming back requires a new consent call rather than a button.
@@ -130,11 +348,23 @@ cp .env.example .env            # on Windows: copy .env.example .env
 
 cd backend
 python -m paathshaam.seed       # creates the demo class, Class 3B
-python -m pytest                # 538 tests, no key or network needed
+python -m pytest                # 545 tests, no key or network needed
 uvicorn paathshaam.api:app --reload --port 8000
 ```
 
 Then open <http://127.0.0.1:8000>.
+
+| Address | What it is |
+|---|---|
+| `/` | the landing page: what PaathShaam is |
+| `/app` | the teacher's own page, where she says tonight's page |
+| `/demo` | a shortcut straight to the demo class's morning list |
+| `/docs` | the API, as FastAPI documents it |
+
+The landing page's libraries and typefaces (GSAP, ScrollTrigger, SplitText,
+Lenis and the Google Fonts it uses) are committed under
+[`frontend/vendor/`](frontend/vendor/) and loaded from there, so a slow or
+blocked CDN cannot take the demo down with it. There is still no build step.
 
 ### Demo mode
 

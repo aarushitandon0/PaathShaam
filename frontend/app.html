@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaathShaam — tonight's page</title>
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="site">
+  <h1><a href="/app">पाठशाम</a></h1>
+  <p>Say the page once. Every child who may be called reads it tonight.</p>
+  <nav><a href="/">What this is</a></nav>
+</header>
+
+<main>
+  <div class="banner demo" id="demo-banner" hidden>
+    <span aria-hidden="true">●</span>
+    <div>
+      <strong>Demo mode</strong>
+      <p>Approving will not ring anybody. The readings come from saved
+         recordings, or are made up from the page itself.</p>
+    </div>
+  </div>
+
+  <div class="banner bad" id="error" hidden>
+    <span aria-hidden="true">!</span>
+    <div><strong id="error-title">Something went wrong</strong><p id="error-body"></p></div>
+  </div>
+
+  <div class="banner" id="no-demo-run" hidden>
+    <span aria-hidden="true">→</span>
+    <div>
+      <strong>The demo class has no evening yet</strong>
+      <p>Say a page for <span id="no-demo-class">the demo class</span> below and
+         approve it. The morning list appears as each reading is scored, and
+         that is the page the landing page's button opens from then on.</p>
+    </div>
+  </div>
+
+  <div class="banner" id="steps-banner" hidden>
+    <span aria-hidden="true">→</span>
+    <div>
+      <strong>Before this calls a real phone</strong>
+      <ul id="steps"></ul>
+    </div>
+  </div>
+
+  <h2>Tonight's page</h2>
+  <p class="lede">
+    Press the microphone and say the class and the page, or type it. Nothing is
+    called until you have read the page and pressed the button on the next
+    screen.
+  </p>
+
+  <section class="card">
+    <header>
+      <h3>Say it</h3>
+      <span class="muted" id="say-state"></span>
+    </header>
+
+    <div class="row">
+      <button type="button" class="primary big mic" id="mic" aria-pressed="false">
+        Say the page
+      </button>
+      <span class="muted" id="mic-state"></span>
+    </div>
+
+    <div class="card sunk">
+      <label for="sentence">Or type the same sentence</label>
+      <div class="row">
+        <input type="text" id="sentence" autocomplete="off"
+               placeholder="Class 3B, page 32">
+        <button type="button" id="plan">Find the page</button>
+      </div>
+      <ul class="examples" id="examples"></ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <header>
+      <h3 id="classes-heading">The register</h3>
+      <span class="muted" id="classes-summary"></span>
+    </header>
+    <p class="muted">
+      One class per row. Open a class to photograph its register page, check
+      the rows, and ask each family for consent. A child is only ever called
+      after their own parent has said yes.
+    </p>
+    <ul class="children" id="classes"></ul>
+  </section>
+
+  <section class="card" id="runs-card" hidden>
+    <header>
+      <h3>The last few evenings</h3>
+      <span class="muted">newest first</span>
+    </header>
+    <div class="scroll-x">
+      <table class="runs">
+        <thead>
+          <tr><th>Class</th><th>Page</th><th>Calls at</th><th>State</th><th></th></tr>
+        </thead>
+        <tbody id="runs"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script src="app.js"></script>
+<script>
+/* The first screen. Everything here produces a *draft* run: the only thing
+   that ever places a call is the button on approve.html. */
+
+const sentenceBox = document.getElementById('sentence');
+const planButton = document.getElementById('plan');
+
+/** The examples are the sentence she would actually say, in her own words. */
+const EXAMPLES = [
+  'Class 3B, page 32',
+  'Class 3B, Hindi, page 32, aaj shaam saat baje',
+  'कक्षा 3B, पेज 32',
+];
+
+/** A draft run is ready: go and check it. */
+function goToApproval(plan) {
+  location.href = `approve.html?run=${plan.run_id}`;
+}
+
+async function planFromSentence(sentence) {
+  hideError();
+  const state = document.getElementById('say-state');
+  state.textContent = 'Reading the page out of the textbook…';
+  planButton.disabled = true;
+  try {
+    goToApproval(await postJSON('/api/plan', { sentence }));
+  } catch (err) {
+    showError('That page could not be found', err);
+    state.textContent = '';
+    planButton.disabled = false;
+  }
+}
+
+planButton.addEventListener('click', () => {
+  const sentence = sentenceBox.value.trim();
+  if (!sentence) {
+    showError('Nothing to look up', 'Say or type the class and the page first.');
+    return;
+  }
+  planFromSentence(sentence);
+});
+
+sentenceBox.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { planButton.click(); }
+});
+
+/* The microphone: two presses, and the recording goes straight to Saaras and
+   is deleted the moment it has been written down. It is the teacher's own
+   voice, never a child's. */
+recordOnce(
+  document.getElementById('mic'),
+  document.getElementById('mic-state'),
+  {
+    idle: 'Say the page',
+    stop: 'Stop',
+    listening: 'Listening… say the class and the page.',
+    onBlob: async (blob) => {
+      const body = new FormData();
+      body.append('audio', blob, 'tonight.webm');
+      body.append('language', 'unknown');
+      document.getElementById('say-state').textContent =
+        'Reading the page out of the textbook…';
+      try {
+        goToApproval(await postForm('/api/plan/voice', body));
+      } catch (err) {
+        showError('That was not clear enough', err);
+        document.getElementById('say-state').textContent = '';
+      }
+    },
+  }
+);
+
+/** One class on the register, with how many of its children may be called. */
+function classRow(school_class) {
+  const li = document.createElement('li');
+
+  const link = document.createElement('a');
+  link.className = 'name';
+  link.href = `class.html?class=${school_class.id}`;
+  link.textContent = school_class.label;
+  li.appendChild(link);
+
+  const pill = document.createElement('span');
+  pill.className = 'pill';
+  pill.textContent = `${school_class.consented} of ${school_class.children} may be called`;
+  li.appendChild(pill);
+
+  const where = document.createElement('span');
+  where.className = 'why';
+  where.textContent = [school_class.teacher_name, school_class.school_name]
+    .filter(Boolean).join(', ');
+  li.appendChild(where);
+
+  return li;
+}
+
+/** One past evening, with the one link that is useful for it. */
+function runRow(run) {
+  const tr = document.createElement('tr');
+  [run.class_label, `Page ${run.page}`, run.call_time_label, run.status]
+    .forEach((text) => {
+      const td = document.createElement('td');
+      td.textContent = text;
+      tr.appendChild(td);
+    });
+
+  const last = document.createElement('td');
+  const link = document.createElement('a');
+  link.href = run.approved
+    ? `report.html?run=${run.id}`
+    : `approve.html?run=${run.id}`;
+  link.textContent = run.approved ? 'the morning list' : 'check and approve';
+  last.appendChild(link);
+  tr.appendChild(last);
+  return tr;
+}
+
+async function load() {
+  const settings = await getJSON('/api/settings').catch(() => null);
+  if (settings) {
+    showDemoBanner(settings.demo_mode);
+    if (settings.blockers.length && !settings.demo_mode) {
+      fillList(document.getElementById('steps'), settings.blockers);
+      document.getElementById('steps-banner').hidden = false;
+    }
+  }
+
+  const examples = document.getElementById('examples');
+  EXAMPLES.forEach((text) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `“${text}”`;
+    button.addEventListener('click', () => {
+      sentenceBox.value = text;
+      sentenceBox.focus();
+    });
+    item.appendChild(button);
+    examples.appendChild(item);
+  });
+
+  try {
+    const data = await getJSON('/api/classes');
+    const list = document.getElementById('classes');
+    list.innerHTML = '';
+    data.classes.forEach((school_class) => list.appendChild(classRow(school_class)));
+    document.getElementById('classes-heading').textContent =
+      `The register (${data.classes.length})`;
+    document.getElementById('classes-summary').textContent = data.classes.length
+      ? `${data.classes.reduce((n, c) => n + c.consented, 0)} children may be called`
+      : 'no classes yet';
+
+    // The landing page sends her here when the demo class has no evening yet.
+    if (params().get('demo') === 'no-run' && data.classes.length) {
+      document.getElementById('no-demo-class').textContent = data.classes[0].label;
+      document.getElementById('no-demo-run').hidden = false;
+    }
+  } catch (err) {
+    showError('The register could not be loaded', err);
+  }
+
+  try {
+    const data = await getJSON('/api/runs');
+    const body = document.getElementById('runs');
+    body.innerHTML = '';
+    data.runs.forEach((run) => body.appendChild(runRow(run)));
+    document.getElementById('runs-card').hidden = data.runs.length === 0;
+  } catch (err) {
+    /* The history is the least important thing on the page: if it will not
+       load, the screen still does its job. */
+  }
+}
+
+load();
+</script>
+</body>
+</html>

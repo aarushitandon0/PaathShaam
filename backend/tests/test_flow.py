@@ -344,8 +344,42 @@ def test_a_webhook_without_an_attempt_id_is_refused(client):
     )
 
 
-def test_the_teachers_page_is_served(client):
+def test_the_landing_page_is_served_at_the_root(client):
     page = client.get("/")
 
     assert page.status_code == 200
-    assert "Paathshaam" in page.text
+    assert "PaathShaam" in page.text
+    # The landing page's libraries and typefaces are kept in the repository, so
+    # a slow CDN cannot take the demo down with it.
+    assert "cdn.jsdelivr.net" not in page.text
+    assert "fonts.googleapis.com" not in page.text
+    assert 'src="vendor/gsap.min.js"' in page.text
+
+
+def test_the_teachers_page_is_served_at_app(client):
+    page = client.get("/app")
+
+    assert page.status_code == 200
+    assert "Tonight's page" in page.text
+
+
+def test_the_demo_button_goes_to_the_demo_classs_morning_list(client, db, class_id):
+    run_id = create_run(
+        db,
+        class_id=class_id,
+        page=32,
+        passage_text="हमारे गाँव में एक छोटा बाग है",
+        call_at="2026-12-26T19:00",
+    )
+
+    landed = client.get("/demo", follow_redirects=False)
+
+    assert landed.status_code == 302
+    assert landed.headers["location"] == f"/report.html?run={run_id}"
+
+
+def test_the_demo_button_asks_for_an_evening_when_there_is_none(client, class_id):
+    landed = client.get("/demo", follow_redirects=False)
+
+    assert landed.status_code == 302
+    assert landed.headers["location"] == "/app?demo=no-run"

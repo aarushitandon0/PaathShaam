@@ -1,12 +1,12 @@
-# Methodology: how Paathshaam scores a reading
+# Methodology: how PaathShaam scores a reading
 
-The scoring is the technical heart of Paathshaam. It has to be fair to the child, so the rule throughout is that the app only marks a word wrong when it is confident the child said something else.
+The scoring is the technical heart of PaathShaam. It has to be fair to the child, so the rule throughout is that the app only marks a word wrong when it is confident the child said something else.
 
 ## 1. Getting clean audio
 
 - Each reading call is recorded by Sarvam Voice Agents as one stitched stereo
   WAV, with the **caller on the left channel and the agent on the right**.
-  Paathshaam downloads it from the Analytics recordings endpoint and keeps only
+  PaathShaam downloads it from the Analytics recordings endpoint and keeps only
   the left channel, so the agent's voice and most room noise are left out.
 - The audio is treated as phone quality (8 kHz mono). Voice Agents hands
   telephony recordings back at 11.025 kHz, and during development every test
@@ -24,7 +24,7 @@ The scoring is the technical heart of Paathshaam. It has to be fair to the child
 
 - The reading goes to Saaras in **verbatim mode**, so the transcript keeps the
   child's mistakes instead of correcting them into the right word. Verbatim is
-  available on both the synchronous and the batch endpoint, and Paathshaam uses
+  available on both the synchronous and the batch endpoint, and PaathShaam uses
   it on both.
 - The words of tonight's passage are passed as **keyterms**, which helps Saaras
   recognise the words the child is meant to read, including names and less
@@ -94,7 +94,7 @@ ever protects the child, and never takes a correct word away.
 ## 5. Reading speed
 
 - **Words correct per minute (WCPM)** is the standard measure of oral reading fluency, and it is what PARAKH and NIPUN Bharat use.
-- Paathshaam calculates it from the word timestamps, from the first spoken word to the last, not from the length of the call, so the time spent greeting the parent or handing over the phone does not count.
+- PaathShaam calculates it from the word timestamps, from the first spoken word to the last, not from the length of the call, so the time spent greeting the parent or handing over the phone does not count.
 
 ## 6. The teacher's list
 

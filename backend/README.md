@@ -1,4 +1,4 @@
-# Paathshaam backend: the teacher says the page, and a child reads it
+# PaathShaam backend: the teacher says the page, and a child reads it
 
 The whole loop now runs end to end: **she says the page, every consented child
 is called and reads, and the next morning she gets a short list.**
@@ -11,6 +11,9 @@ python -m paathshaam.seed                      # the demo class, Class 3B
 uvicorn paathshaam.api:app --reload --port 8000
 # then open http://127.0.0.1:8000
 ```
+
+`/` is the landing page, `/app` is the teacher's own page, and `/demo` is a
+shortcut to the demo class's morning list.
 
 Four screens, described in [`../frontend/README.md`](../frontend/README.md):
 the class list and its consent calls, say tonight's page, approve it, read the
@@ -104,7 +107,7 @@ Open a class and press **Photograph the register page**. What happens:
    | Marked | Why |
    |---|---|
    | the number is not ten digits | `+91`, a leading zero and spaces are taken off first, so "+91 98765 43210" and "09876543210" are one good number. What is left has to be ten digits and start 6-9. |
-   | the name came out unclear | **Extract returns a confidence per field** - the one place in Paathshaam where a Sarvam product does - and a name under `PAATHSHAAM_REGISTER_MIN_CONFIDENCE` (0.80) is marked rather than accepted. A field Extract could not find at all comes back `null` with confidence 0, and is reported as missing, never guessed. |
+   | the name came out unclear | **Extract returns a confidence per field** - the one place in PaathShaam where a Sarvam product does - and a name under `PAATHSHAAM_REGISTER_MIN_CONFIDENCE` (0.80) is marked rather than accepted. A field Extract could not find at all comes back `null` with confidence 0, and is reported as missing, never guessed. |
 
 4. She fixes a row by **saying it**: "roll 12, number 98765 43210". Saaras
    writes it down, Sarvam 105B turns it into a row, a column and a value, and
