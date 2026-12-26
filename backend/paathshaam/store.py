@@ -1,6 +1,6 @@
 """The small SQLite store behind the teacher's page.
 
-Five tables, and one rule that matters more than the rest of them:
+Six tables, and one rule that matters more than the rest of them:
 
     Only a child whose ``consent`` flag is true and who has not been stopped is
     ever returned by :func:`children_to_call`.
@@ -13,10 +13,13 @@ number stays stopped even if consent is set again.
 What is kept, and what is not:
 
 * kept - a class, a child's name, the parent's number, the language, the consent
-  flag, tonight's page, and each reading's scores and word results.
-* never kept - a recording, or any audio.  The recording is deleted as soon as
-  it is scored, as ``call_one`` already does, and only the word results reach
-  this file.
+  flag and what each consent call decided, tonight's page, and each reading's
+  scores and word results.
+* never kept - a recording, any audio, or anything either side said on a call.
+  A consent call stores its decision and one line about how it was decided,
+  never the conversation.  A reading's recording is deleted as soon as it is
+  scored, as ``call_one`` already does, and only the word results reach this
+  file.
 """
 
 from __future__ import annotations
@@ -81,6 +84,24 @@ CREATE TABLE IF NOT EXISTS children (
     UNIQUE (class_id, name, parent_phone)
 );
 
+-- One row per consent call placed, so an arriving webhook finds the child it
+-- was for, and so the teacher's screen can say "asked, waiting for an answer"
+-- rather than asking the same family twice.  Nothing from the conversation is
+-- kept here: only the decision and one line saying how it was decided.
+CREATE TABLE IF NOT EXISTS consent_calls (
+    id          INTEGER PRIMARY KEY,
+    child_id    INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+    attempt_id  TEXT,
+    -- 'asked' until the call comes back, then 'yes', 'no', 'stop' or 'unclear'.
+    answer      TEXT NOT NULL DEFAULT 'asked',
+    -- How the answer was decided: 'variable', 'transcript', 'not_connected'...
+    source      TEXT NOT NULL DEFAULT '',
+    note        TEXT NOT NULL DEFAULT '',
+    call_status TEXT,
+    created_at  TEXT NOT NULL,
+    answered_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS runs (
     id             INTEGER PRIMARY KEY,
     class_id       INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
@@ -136,6 +157,8 @@ CREATE TABLE IF NOT EXISTS word_results (
 );
 
 CREATE INDEX IF NOT EXISTS idx_children_class ON children(class_id);
+CREATE INDEX IF NOT EXISTS idx_consent_child ON consent_calls(child_id);
+CREATE INDEX IF NOT EXISTS idx_consent_attempt ON consent_calls(attempt_id);
 CREATE INDEX IF NOT EXISTS idx_readings_run ON readings(run_id);
 CREATE INDEX IF NOT EXISTS idx_words_reading ON word_results(reading_id, word_index);
 """
@@ -534,8 +557,17 @@ def set_consent(
     """Record what the parent said on the consent call.
 
     Consent cannot un-stop a family: once someone has said stop, the number
-    stays stopped.
+    stays stopped, and setting the flag on a stopped child is refused outright
+    rather than quietly written and then filtered out later.
     """
+    if consent:
+        child = get_child(connection, child_id)
+        if child.stopped:
+            raise StoreError(
+                f"{child.name}'s family asked us to stop calling, so consent "
+                "cannot be set again from here: that needs a new consent call "
+                "and the stop lifted by hand"
+            )
     connection.execute(
         """
         UPDATE children
@@ -571,6 +603,191 @@ def stop_number(connection: sqlite3.Connection, parent_phone: str) -> int:
     )
     connection.commit()
     return cursor.rowcount
+
+
+# ---------------------------------------------------------------------------
+# The consent call itself: who has been asked, and what they said.
+# ---------------------------------------------------------------------------
+
+#: A consent call that has been placed but has not come back yet.
+CONSENT_ASKED = "asked"
+
+
+def children_needing_consent(
+    connection: sqlite3.Connection, class_id: int
+) -> list[Child]:
+    """Children who have not answered a consent call yet.
+
+    A child who said yes is left out because they already answered, and a
+    stopped family is left out because they are never called again.  Everybody
+    else - never asked, said no, or answered something the agent could not read
+    - may be asked once more.
+    """
+    return [
+        child
+        for child in list_children(connection, class_id)
+        if not child.consent and not child.stopped
+    ]
+
+
+def start_consent_call(
+    connection: sqlite3.Connection,
+    child_id: int,
+    *,
+    attempt_id: str | None = None,
+) -> int:
+    """Open a consent-call row for one child.  Returns its id.
+
+    Refuses a stopped family: a stop is not undone by asking again.
+    """
+    child = get_child(connection, child_id)
+    if child.stopped:
+        raise ConsentMissing(
+            f"{child.name}'s family asked us to stop calling, so no consent "
+            "call may be placed to them"
+        )
+    cursor = connection.execute(
+        """
+        INSERT INTO consent_calls (child_id, attempt_id, answer, created_at)
+        VALUES (?, ?, ?, ?)
+        RETURNING id
+        """,
+        (child_id, attempt_id, CONSENT_ASKED, _now()),
+    )
+    consent_call_id = int(cursor.fetchone()[0])
+    connection.commit()
+    return consent_call_id
+
+
+def set_consent_attempt(
+    connection: sqlite3.Connection, consent_call_id: int, attempt_id: str
+) -> None:
+    """Put Sarvam's attempt id on a consent call, once the call is placed."""
+    connection.execute(
+        "UPDATE consent_calls SET attempt_id = ? WHERE id = ?",
+        (attempt_id, consent_call_id),
+    )
+    connection.commit()
+
+
+def consent_call_for_attempt(
+    connection: sqlite3.Connection, attempt_id: str
+) -> sqlite3.Row | None:
+    """The consent call Sarvam is telling us about, found by its attempt id."""
+    return connection.execute(
+        """
+        SELECT * FROM consent_calls
+        WHERE attempt_id = ? ORDER BY id DESC LIMIT 1
+        """,
+        (attempt_id,),
+    ).fetchone()
+
+
+def latest_consent_call(
+    connection: sqlite3.Connection, child_id: int
+) -> sqlite3.Row | None:
+    """The most recent consent call for one child, if there has been one."""
+    return connection.execute(
+        "SELECT * FROM consent_calls WHERE child_id = ? ORDER BY id DESC LIMIT 1",
+        (child_id,),
+    ).fetchone()
+
+
+def consent_states(
+    connection: sqlite3.Connection, class_id: int
+) -> dict[int, dict[str, Any]]:
+    """One line per child about their consent call, for the class list.
+
+    ``{child_id: {"answer": "asked", "note": ..., "asked_at": ...}}``, with no
+    entry for a child who has never been called.
+    """
+    rows = connection.execute(
+        """
+        SELECT c.id AS child_id, cc.answer, cc.note, cc.created_at, cc.answered_at
+        FROM children c
+        JOIN consent_calls cc ON cc.child_id = c.id
+        WHERE c.class_id = ?
+          AND cc.id = (SELECT MAX(id) FROM consent_calls WHERE child_id = c.id)
+        """,
+        (class_id,),
+    ).fetchall()
+    return {
+        int(row["child_id"]): {
+            "answer": row["answer"],
+            "note": row["note"],
+            "asked_at": row["created_at"],
+            "answered_at": row["answered_at"],
+        }
+        for row in rows
+    }
+
+
+def record_consent_answer(
+    connection: sqlite3.Connection,
+    child_id: int,
+    *,
+    decision: str,
+    source: str = "",
+    note: str = "",
+    attempt_id: str | None = None,
+    call_status: str | None = None,
+) -> None:
+    """Write down what one consent call decided, and act on it.
+
+    The whole consent rule in one place:
+
+    * ``yes`` - and only ``yes`` - sets the flag, with the time it was given.
+    * ``no`` clears it: an explicit refusal is an answer, and it overrides an
+      older yes.
+    * ``stop`` stops every child on that number, for good.
+    * anything else - ``unclear``, an unanswered call, a failed call - changes
+      nothing at all.  A child who had consent keeps it; a child who did not
+      still does not.
+    """
+    child = get_child(connection, child_id)
+    answer = decision.strip().lower()
+
+    if answer == "stop":
+        stop_number(connection, child.parent_phone)
+    elif answer == "yes":
+        set_consent(connection, child_id, consent=True, note=note)
+    elif answer == "no":
+        set_consent(connection, child_id, consent=False, note=note)
+
+    row = latest_consent_call(connection, child_id)
+    if row is not None and (
+        row["answer"] == CONSENT_ASKED
+        or (attempt_id and row["attempt_id"] == attempt_id)
+    ):
+        connection.execute(
+            """
+            UPDATE consent_calls
+            SET answer = ?, source = ?, note = ?, call_status = ?,
+                answered_at = ?, attempt_id = COALESCE(attempt_id, ?)
+            WHERE id = ?
+            """,
+            (answer, source, note, call_status, _now(), attempt_id, row["id"]),
+        )
+    else:
+        connection.execute(
+            """
+            INSERT INTO consent_calls
+                (child_id, attempt_id, answer, source, note, call_status,
+                 created_at, answered_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                child_id,
+                attempt_id,
+                answer,
+                source,
+                note,
+                call_status,
+                _now(),
+                _now(),
+            ),
+        )
+    connection.commit()
 
 
 def assert_may_be_called(connection: sqlite3.Connection, child_id: int) -> Child:
@@ -689,6 +906,36 @@ def approve_run(
     connection.execute(
         "UPDATE runs SET status = ?, approved_at = ?, campaign_id = ? WHERE id = ?",
         (RUN_APPROVED, _now(), campaign_id, run_id),
+    )
+    connection.commit()
+    return get_run(connection, run_id)
+
+
+def reschedule_run(
+    connection: sqlite3.Connection, run_id: int, call_at: str
+) -> Run:
+    """Move a draft run's call time.  Returns the run as it now is.
+
+    This is the late-approval case: the teacher planned a 7 pm run and pressed
+    Approve at 7:05, so the time she approves is not the time she planned.  An
+    approved run cannot be moved - its campaign already exists at Sarvam - so
+    this refuses rather than leaving the screen and the campaign disagreeing.
+    """
+    run = get_run(connection, run_id)
+    if run.approved:
+        raise StoreError(
+            f"run {run_id} was already approved at {run.approved_at}, so its "
+            "call time cannot be moved; plan tonight's page again instead"
+        )
+    try:
+        datetime.fromisoformat(call_at)
+    except ValueError as exc:
+        raise StoreError(
+            f"{call_at!r} is not a time this app can read; it wants "
+            "YYYY-MM-DDTHH:MM"
+        ) from exc
+    connection.execute(
+        "UPDATE runs SET call_at = ? WHERE id = ?", (call_at, run_id)
     )
     connection.commit()
     return get_run(connection, run_id)

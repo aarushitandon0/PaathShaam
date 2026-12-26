@@ -15,14 +15,20 @@ from paathshaam.campaign import (
     ALLOWED_END_TIME,
     ALLOWED_START_TIME,
     MAX_COHORT_USERS,
+    SHAPE_AGENT_PHONE_NUMBER,
+    SHAPE_BOTH,
+    SHAPE_PHONE_NUMBERS,
     CampaignCall,
     build_campaign_body,
+    build_connection_configs,
+    create_campaign,
     build_cohort_body,
     clean_cohort_name,
     describe_cohort_result,
     parse_campaign_webhook_payload,
 )
 from paathshaam.voice_agent import VoiceAgentConfig, VoiceAgentError
+from tests.test_voice_agent import FakeResponse
 
 
 @pytest.fixture
@@ -203,3 +209,116 @@ def test_the_cohort_result_is_said_in_words():
             "result": {"total_records": 4, "valid_records": 3, "rejected_records": 1},
         }
     )
+
+
+# ---------------------------------------------------------------------------
+# Which connection_configs shape the API actually accepts.
+#
+# The create-campaign page types each entry as {connection_id,
+# agent_phone_number} in its field table and sends {connection_id,
+# phone_numbers, weight} in its own worked example.  Both go out until one real
+# campaign settles it, and create_campaign has to say which one was taken.
+# ---------------------------------------------------------------------------
+
+
+class SequenceClient:
+    """Replays one prepared response per POST, and records every body sent."""
+
+    def __init__(self, responses: list[FakeResponse]):
+        self.responses = list(responses)
+        self.posts: list[tuple[str, dict]] = []
+        self.closed = False
+
+    def post(self, url: str, json: dict | None = None) -> FakeResponse:  # noqa: A002
+        self.posts.append((url, json or {}))
+        return self.responses.pop(0)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_both_spellings_of_the_connection_go_out_by_default(call_config):
+    entries = build_connection_configs(call_config)
+
+    assert entries == [
+        {
+            "connection_id": "conn-xyz",
+            "agent_phone_number": "+918041234567",
+            "phone_numbers": ["+918041234567"],
+            "weight": 1,
+        }
+    ]
+
+
+def test_each_spelling_can_be_sent_on_its_own(call_config):
+    table = build_connection_configs(call_config, SHAPE_AGENT_PHONE_NUMBER)
+    example = build_connection_configs(call_config, SHAPE_PHONE_NUMBERS)
+
+    assert table == [
+        {"connection_id": "conn-xyz", "agent_phone_number": "+918041234567"}
+    ]
+    assert example == [
+        {
+            "connection_id": "conn-xyz",
+            "phone_numbers": ["+918041234567"],
+            "weight": 1,
+        }
+    ]
+
+
+def test_an_accepted_campaign_says_which_shape_it_was_accepted_with(call_config):
+    client = SequenceClient([FakeResponse(payload={"campaign_id": "camp-1"})])
+
+    created = create_campaign(
+        call_config,
+        name="Paathshaam Class 3B page 32",
+        start_at=datetime(2026, 12, 26, 19, 0),
+        client=client,
+    )
+
+    assert created.campaign_id == "camp-1"
+    assert created.connection_shape == SHAPE_BOTH
+    assert created.rejected_shapes == []
+    assert "BOTH spellings" in created.note
+
+
+def test_a_422_makes_it_try_each_spelling_and_report_the_one_that_worked(
+    call_config,
+):
+    client = SequenceClient(
+        [
+            FakeResponse(status_code=422),  # both together: refused
+            FakeResponse(payload={"campaign_id": "camp-1"}),  # phone_numbers: taken
+        ]
+    )
+
+    created = create_campaign(
+        call_config,
+        name="n",
+        start_at=datetime(2026, 12, 26, 19, 0),
+        client=client,
+    )
+
+    assert created.connection_shape == SHAPE_PHONE_NUMBERS
+    assert created.rejected_shapes == [SHAPE_BOTH]
+    assert "Drop agent_phone_number" in created.note
+    # The second request carried only the worked example's keys.
+    assert client.posts[1][1]["app_config"]["connection_configs"] == [
+        {
+            "connection_id": "conn-xyz",
+            "phone_numbers": ["+918041234567"],
+            "weight": 1,
+        }
+    ]
+
+
+def test_a_rejected_key_is_not_retried_as_a_guess(call_config):
+    """A 401 is not a reason to send the same request again."""
+    client = SequenceClient([FakeResponse(status_code=401)])
+
+    with pytest.raises(VoiceAgentError):
+        create_campaign(
+            call_config, name="n", start_at=datetime(2026, 12, 26, 19, 0), client=client
+        )
+
+    assert len(client.posts) == 1

@@ -46,6 +46,21 @@
     </div>
   </div>
 
+  <div class="banner bad" id="late-banner" hidden>
+    <span aria-hidden="true">!</span>
+    <div>
+      <strong>That time has passed</strong>
+      <p id="late-body"></p>
+      <div class="row" style="margin-top: 12px">
+        <button class="primary" id="start-now">Start now</button>
+        <label for="new-time" class="muted">or at</label>
+        <input type="time" id="new-time" style="max-width: 9em">
+        <button id="move-to">Move tonight to this time</button>
+      </div>
+      <p class="muted" id="late-hours"></p>
+    </div>
+  </div>
+
   <div class="banner" id="steps-banner" hidden>
     <span aria-hidden="true">→</span>
     <div>
@@ -215,18 +230,69 @@ function approved(result, line) {
   }
 }
 
-approveButton.addEventListener('click', async () => {
-  hideError();
+/* Approving after the planned time is a question, not an error: a Sarvam
+   campaign starts itself at the time it was given and cannot be given one in
+   the past, so nothing is scheduled until she chooses. */
+function showLateChoice(detail) {
+  document.getElementById('late-body').textContent = detail.error;
+  document.getElementById('late-hours').textContent =
+    detail.options.start_now_is_inside_allowed_hours
+      ? `Starting now means the first call at ${detail.options.start_now_label}.`
+      : `Starting now would fall outside the ${detail.options.allowed_hours} `
+        + 'window a school may call a family in, so the calls would wait until '
+        + 'it opens.';
+  const startNow = document.getElementById('start-now');
+  startNow.textContent = `Start now (${detail.options.start_now_label})`;
+  document.getElementById('new-time').value = detail.options.start_now_label;
+  document.getElementById('late-banner').hidden = false;
   approveButton.disabled = true;
+  approveButton.textContent = 'Call tonight';
+}
+
+async function sendApprove(when) {
+  hideError();
   approveButton.textContent = 'Scheduling…';
+  const result = await postJSONDetail(
+    `/api/runs/${runId}/approve`, when ? { when } : {});
+  if (result.ok) {
+    document.getElementById('late-banner').hidden = true;
+    approved(result.body);
+    return;
+  }
+  if (result.status === 409 && result.detail
+      && result.detail.code === 'start_time_passed') {
+    showLateChoice(result.detail);
+    return;
+  }
+  throw new Error(detailToText(result.detail, `${result.status}`));
+}
+
+async function approveWith(when, button) {
+  const label = button.textContent;
+  button.disabled = true;
   try {
-    const result = await postJSON(`/api/runs/${runId}/approve`, {});
-    approved(result);
+    await sendApprove(when);
   } catch (err) {
     showError('Nothing was scheduled', err);
+    button.disabled = false;
+    button.textContent = label;
     approveButton.disabled = false;
     approveButton.textContent = 'Call tonight';
   }
+}
+
+approveButton.addEventListener('click', () => approveWith(null, approveButton));
+
+document.getElementById('start-now').addEventListener('click', (event) =>
+  approveWith('now', event.currentTarget));
+
+document.getElementById('move-to').addEventListener('click', (event) => {
+  const value = document.getElementById('new-time').value;
+  if (!value) {
+    showError('No time given', 'Pick a time, or press Start now.');
+    return;
+  }
+  approveWith(value, event.currentTarget);
 });
 
 load();

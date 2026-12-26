@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paathshaam — the class list</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="site">
+  <h1><a href="/">Paathshaam</a></h1>
+  <p>Only a child whose parent said yes is ever called.</p>
+  <nav><a href="/">Tonight</a></nav>
+</header>
+
+<main>
+  <div class="banner demo" id="demo-banner" hidden>
+    <span aria-hidden="true">●</span>
+    <div>
+      <strong>Demo mode</strong>
+      <p>Consent is never asked for in demo mode. A pretend yes is not a
+         parent's consent, so the buttons below are off.</p>
+    </div>
+  </div>
+
+  <div class="banner bad" id="error" hidden>
+    <span aria-hidden="true">!</span>
+    <div><strong id="error-title">Something went wrong</strong><p id="error-body"></p></div>
+  </div>
+
+  <div class="banner good" id="asked" hidden>
+    <span aria-hidden="true">✓</span>
+    <div>
+      <strong id="asked-title">The consent call is going out</strong>
+      <p id="asked-body"></p>
+      <ul id="asked-notes"></ul>
+    </div>
+  </div>
+
+  <h2 id="heading">The class list</h2>
+  <p class="lede" id="summary"></p>
+
+  <section class="card">
+    <header>
+      <h3>Consent</h3>
+      <span class="muted" id="consent-summary"></span>
+    </header>
+    <p class="muted">
+      One short call in the family's own language: who is calling, what the
+      evening call is, that the recording is scored and then deleted, and one
+      question. <strong>Only an explicit yes</strong> puts a child on a call
+      list, and anyone who says "stop" on any call is never called again.
+    </p>
+    <div class="row" style="margin-top: 16px">
+      <button class="primary big" id="ask-all">Ask for consent</button>
+      <span class="muted" id="ask-all-note"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <header>
+      <h3 id="children-heading">Children</h3>
+      <span class="muted" id="will-be-called"></span>
+    </header>
+    <ul class="children" id="children"></ul>
+  </section>
+</main>
+
+<script src="app.js"></script>
+<script>
+const classId = params().get('class');
+const askAll = document.getElementById('ask-all');
+let canAsk = false;
+let askBlockers = [];
+
+/** What this child's consent state should say on screen. */
+function consentPill(child) {
+  if (child.stopped) { return 'stopped — never called again'; }
+  if (child.consent) { return 'said yes'; }
+  const state = child.consent_call;
+  if (!state) { return 'not asked yet'; }
+  if (state.answer === 'asked') { return 'asked, waiting for the answer'; }
+  if (state.answer === 'no') { return 'said no'; }
+  if (state.answer === 'stop') { return 'asked us to stop'; }
+  return 'asked, no clear answer';
+}
+
+function childRow(child) {
+  const li = childListItem(child, { pill: consentPill(child) });
+
+  if (child.consent_call && child.consent_call.note) {
+    const note = document.createElement('span');
+    note.className = 'why';
+    note.textContent = child.consent_call.note;
+    li.appendChild(note);
+  }
+
+  if (!child.consent && !child.stopped) {
+    const button = document.createElement('button');
+    button.textContent = 'Ask for consent';
+    button.disabled = !canAsk;
+    if (!canAsk) { button.title = askBlockers.join(' '); }
+    button.addEventListener('click', () =>
+      ask(`/api/children/${child.id}/consent-call`, button));
+    li.appendChild(button);
+  }
+  return li;
+}
+
+/** Place the call or calls, then show what went out. Nothing is recorded here:
+ *  the flag is set only when the parent's own answer reaches the webhook. */
+async function ask(url, button) {
+  hideError();
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Calling…';
+  try {
+    const result = await postJSON(url, {});
+    const names = result.asked.map((call) => call.child_name);
+    document.getElementById('asked-title').textContent = names.length === 1
+      ? `Calling ${names[0]} now`
+      : `Calling ${names.length} families now`;
+    document.getElementById('asked-body').textContent = result.note;
+    fillList(document.getElementById('asked-notes'), result.problems);
+    document.getElementById('asked').hidden = false;
+    await load();
+  } catch (err) {
+    showError('No consent call was placed', err);
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+async function load() {
+  if (!classId) {
+    showError('No class to show', 'Pick a class on the first screen.');
+    askAll.disabled = true;
+    return;
+  }
+
+  const settings = await getJSON('/api/settings').catch(() => null);
+  if (settings) {
+    showDemoBanner(settings.demo_mode);
+    canAsk = Boolean(settings.can_ask_for_consent);
+    askBlockers = settings.blockers || [];
+  }
+
+  let data;
+  try {
+    data = await getJSON(`/api/classes/${classId}/children`);
+  } catch (err) {
+    showError('That class could not be loaded', err);
+    askAll.disabled = true;
+    return;
+  }
+
+  document.getElementById('heading').textContent = data.class.label;
+  document.getElementById('summary').textContent =
+    `${data.class.teacher_name || 'the teacher'}, ${data.class.school_name || 'the school'}`;
+  document.getElementById('will-be-called').textContent =
+    `${data.will_be_called} of ${data.children.length} may be called`;
+  document.getElementById('children-heading').textContent =
+    `Children (${data.children.length})`;
+  document.getElementById('consent-summary').textContent =
+    data.needing_consent
+      ? `${data.needing_consent} still to answer`
+      : 'everybody has answered';
+
+  const list = document.getElementById('children');
+  list.innerHTML = '';
+  data.children.forEach((child) => list.appendChild(childRow(child)));
+
+  askAll.textContent = data.needing_consent
+    ? `Ask the ${data.needing_consent} who haven't answered`
+    : 'Everybody has answered';
+  askAll.disabled = !canAsk || !data.needing_consent;
+  askAll.onclick = () =>
+    ask(`/api/classes/${classId}/consent-calls`, askAll);
+  document.getElementById('ask-all-note').textContent = canAsk
+    ? 'Their phones ring now.'
+    : (askBlockers[0] || 'Consent calls are not set up on this server yet.');
+}
+
+load();
+</script>
+</body>
+</html>

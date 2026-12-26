@@ -11,6 +11,17 @@ function params() {
   return new URLSearchParams(location.search);
 }
 
+/** A refusal from the API as one line a teacher can read. */
+function detailToText(detail, fallback) {
+  if (detail && typeof detail === 'object') {
+    const parts = [detail.error, detail.hint].filter(Boolean);
+    if (detail.dashboard_steps) { parts.push(detail.dashboard_steps.join(' ')); }
+    if (parts.length) { return parts.join(' — '); }
+    return JSON.stringify(detail);
+  }
+  return String(detail || fallback || 'that did not work');
+}
+
 async function readError(response) {
   let detail;
   try {
@@ -19,13 +30,7 @@ async function readError(response) {
   } catch (err) {
     detail = await response.text().catch(() => '');
   }
-  if (detail && typeof detail === 'object') {
-    const parts = [detail.error, detail.hint].filter(Boolean);
-    if (detail.dashboard_steps) { parts.push(detail.dashboard_steps.join(' ')); }
-    if (parts.length) { return parts.join(' — '); }
-    return JSON.stringify(detail);
-  }
-  return String(detail || `${response.status} ${response.statusText}`);
+  return detailToText(detail, `${response.status} ${response.statusText}`);
 }
 
 async function getJSON(url) {
@@ -42,6 +47,23 @@ async function postJSON(url, body) {
   });
   if (!response.ok) { throw new Error(await readError(response)); }
   return response.json();
+}
+
+/** POST that hands back the parsed body even when the server refuses.
+ *
+ * A refusal is sometimes a question rather than an error - the late-approval
+ * choice is a 409 carrying two options - so the screen needs the structure,
+ * not just a line of text. */
+async function postJSONDetail(url, body) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
+  let payload = null;
+  try { payload = await response.json(); } catch (err) { payload = null; }
+  const detail = payload && payload.detail !== undefined ? payload.detail : payload;
+  return { ok: response.ok, status: response.status, body: payload, detail };
 }
 
 async function postForm(url, formData) {

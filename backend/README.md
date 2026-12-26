@@ -12,9 +12,11 @@ uvicorn paathshaam.api:app --reload --port 8000
 # then open http://127.0.0.1:8000
 ```
 
-Three screens, described in [`../frontend/README.md`](../frontend/README.md):
-say tonight's page, approve it, read the morning list. Set `PAATHSHAAM_DEMO=1`
-in `.env` to walk all three without a phone ringing.
+Four screens, described in [`../frontend/README.md`](../frontend/README.md):
+the class list and its consent calls, say tonight's page, approve it, read the
+morning list. Set `PAATHSHAAM_DEMO=1` in `.env` to walk the last three without a
+phone ringing - consent is never asked for in demo mode, because a pretend yes
+is not a parent's consent.
 
 The command-line tools below are still there, and are the quickest way to check
 one piece at a time.
@@ -27,6 +29,10 @@ one piece at a time.
   `python -m paathshaam.passage --book "Class 3 Hindi" --page 32` cuts that one
   page out of the official PDF, has Document AI read it, and keeps only the text
   a child reads aloud.
+* **The parent is asked first.** `python -m paathshaam.consent_call --child 3
+  --webhook-url https://.../call-webhook?token=...` places one consent call: who
+  is calling, what the evening call is, that the recording is scored and then
+  deleted, and one question. Only the parent's explicit yes sets the flag.
 * **The child reads it on a call.** `python -m paathshaam.call_one` places one
   Sarvam Voice Agents call, waits for the webhook, downloads the recording, keeps
   the child's channel, scores it and deletes the audio.
@@ -35,10 +41,12 @@ one piece at a time.
 [`../agent/README.md`](../agent/README.md)** - the agent has to be created in
 the Sarvam dashboard, and a phone number needs KYC.
 
-**The consent call itself is still not built.** The store has the consent flag
-and every call goes through it, but a parent's yes is put there by
-`python -m paathshaam.seed` or by hand, not by an automated consent call. Until
-that exists, only call a number whose owner has agreed in person.
+**The consent call is built, and it is its own agent.** `agent/consent_agent.yaml`
+is what it says, and it needs its own `SARVAM_CONSENT_AGENT_ID` and
+`SARVAM_CONSENT_AGENT_VERSION` in `.env`. A parent's yes reaches the store only
+through that call's own webhook: no route, button or demo mode can set the flag.
+`python -m paathshaam.seed` still seeds flags for the demo class, so only ever
+seed numbers whose owners have agreed in person.
 
 ## Install
 
@@ -75,6 +83,46 @@ Everything about a class lives in one SQLite file (`paathshaam.db`, or
 **No audio and no transcript ever reaches it** - only the passage's own words
 and what was heard in each one's place.
 
+#### Asking the parents: the consent call
+
+Nothing may be dialled for a child until their parent has said yes on a call of
+their own, and that call is a **second agent**, built from
+[`../agent/consent_agent.yaml`](../agent/consent_agent.yaml). It says who is
+calling - the teacher's name and the school's name - explains in two sentences
+that the child will get a call at seven in the evening to read a page aloud and
+that the recording is scored and then deleted, and asks one question.
+
+From her page: open a class and press **Ask for consent**, for one child or for
+everyone who has not answered. From the command line:
+
+```
+cd backend
+python -m paathshaam.consent_call --class-id 1 --dry-run
+python -m paathshaam.consent_call --child 3 --webhook-url "https://something.trycloudflare.com/call-webhook?token=YOURTOKEN"
+```
+
+The rule, and it is the whole module:
+
+| What came back | What is recorded |
+|---|---|
+| the agent's `consent` output variable is `yes`, or the parent clearly said yes | consent, with the date and time |
+| `no`, or a clear no in the call | no consent; an older yes is taken away |
+| `unclear`, no answer to the question, a bad line | **nothing changes** - a child who had consent keeps it, a child who did not still does not |
+| nobody answered, the line was busy, the call failed | nothing changes; she can ask again |
+| anyone says "stop", on this call or any later one | every child on that number is stopped for good, and no route puts them back |
+
+Three things worth knowing:
+
+- **Nothing is recorded when the call is placed.** The flag waits for the
+  parent's own answer at the webhook, so a consent call without a reachable
+  webhook is refused rather than placed: a question asked and thrown away is a
+  family asked twice.
+- **Demo mode never asks.** The buttons are off and the route answers 409. A
+  simulated yes is not consent.
+- **There is no "press 1".** Sarvam's docs say DTMF keypad input "is planned"
+  and no webhook field reports a keypress, so the consent call is a spoken yes
+  or no only.
+
 ### 2. Her page
 
 ```
@@ -83,14 +131,17 @@ uvicorn paathshaam.api:app --reload --port 8000
 
 | Route | What it is |
 |---|---|
-| `GET /` | the three screens, served from `../frontend` |
+| `GET /` | the four screens, served from `../frontend` |
 | `POST /api/plan` | she typed the sentence |
 | `POST /api/plan/voice` | she pressed the microphone; Saaras writes it down and the audio is deleted at once |
+| `GET /api/classes/{id}/children` | the class list, with each child's consent state |
+| `POST /api/children/{id}/consent-call` | ask one parent for consent; their phone rings now |
+| `POST /api/classes/{id}/consent-calls` | ask everyone in the class who has not answered yet |
 | `GET /api/runs/{id}` | the approval screen: page, time, and exactly who will be called |
 | `POST /api/runs/{id}/approve` | **the only route in the app that places a call** |
 | `GET /api/runs/{id}/report` | the morning list, needs-help first |
 | `GET /api/runs/{id}/children/{child_id}` | one child's page, word by word |
-| `POST /call-webhook` | Sarvam posts each finished call here |
+| `POST /call-webhook` | Sarvam posts each finished call here, consent calls included. **Every request must carry `PAATHSHAAM_WEBHOOK_TOKEN`**, and with no token set it accepts nothing at all |
 | `GET /api/settings` | demo mode, and what `.env` is still missing |
 
 Planning a sentence writes a **draft** run. A draft has called nobody. Two locks
@@ -117,6 +168,15 @@ As each call finishes, Sarvam posts it to `/call-webhook`, and in the background
 the app downloads the stitched stereo recording, keeps the caller's channel,
 scores it with the existing engine, saves the scores and word results, and
 **deletes every copy of the audio**.
+
+**Approving after the planned time.** A campaign is created in `scheduled`
+status and starts itself when `start_timestamp` is reached - there is no
+documented "start now" - so approving a 7 pm run at 7:05 would create a campaign
+that has already missed its start. Nothing is created: `POST /approve` answers
+**409 with a choice** (`code: "start_time_passed"`), the run stays a draft, and
+she sends it again as `{"when": "now"}` or `{"when": "19:30"}`. Her screen shows
+those as two buttons. A start outside the 18:00-20:30 window a school may call in
+is allowed but noted, because Sarvam will hold the calls until the window opens.
 
 A campaign payload is not an instant-outbound one, and the difference matters:
 it carries `next_action_status`, which says whether Sarvam is going to try this
@@ -178,6 +238,46 @@ Demo mode also stands in for the printed page: with no textbook PDF on the shelf
 it falls back to a sample passage from `../samples` and says so on the approval
 screen in those words. A real run refuses instead - it never reads a sample to a
 class and calls it page 32.
+
+## Making the webhook reachable: a tunnel
+
+Sarvam posts every finished call to a URL it has to be able to reach, and the
+only way to be reachable from a laptop is a tunnel. Two settings in `.env`:
+
+```
+# one terminal: a public address for http://localhost:8000
+cloudflared tunnel --url http://localhost:8000
+# or
+ngrok http 8000
+```
+
+Each prints an `https://...` address. Put it in `.env` with a token of your own:
+
+```
+PAATHSHAAM_WEBHOOK_BASE=https://something.trycloudflare.com
+PAATHSHAAM_WEBHOOK_TOKEN=a-long-random-string-you-invented
+```
+
+`PAATHSHAAM_WEBHOOK_BASE` is the base only - no path, no trailing slash. The app
+builds `.../call-webhook?token=...` from the two and hands that to Sarvam.
+
+**The token is required, not optional.** `/call-webhook` checks every request
+against it, in the query string or in an `X-Paathshaam-Token` header, and with
+no token set it refuses everything with a 503 rather than accepting anything.
+Sarvam documents `Sarvam-Signature` only for *stored* webhook configs and states
+that an inline `url` delivery is not signed, so this token is the only check
+there is - and the endpoint is a public address that writes into children's
+results. Generate one with:
+
+```
+python -c "import secrets; print(secrets.token_urlsafe(24))"
+```
+
+`GET /api/settings` lists whatever is still missing, in the same words the
+teacher's page shows her. A free cloudflared address changes every time the
+tunnel restarts, so update `PAATHSHAAM_WEBHOOK_BASE` each time - a campaign
+created with yesterday's address reports to nothing, and every reading stays
+"still waiting".
 
 ## Tonight's page, from her one sentence
 
@@ -323,14 +423,14 @@ cd backend
 python -m pytest
 ```
 
-All 403 tests run with **no API key, no recordings, no textbook PDF and no
+All 476 tests run with **no API key, no recordings, no textbook PDF and no
 phone line**: the alignment, words-per-minute, normalisation and report tests
 use hand-made transcripts, the audio and channel-split tests generate their own
 two-tone stereo "calls", the webhook tests post the payloads from Sarvam's own
 docs, the passage tests build a real PDF with pypdf and answer with the block
-shapes from the Parse docs, the consent, approval, ordering and demo-mode tests
-run against an in-memory SQLite database with a fake scheduler that records the
-numbers it was asked to dial and dials nothing, and the Saaras, Document AI,
+shapes from the Parse docs, the consent, approval, late-approval, ordering and
+demo-mode tests run against an in-memory SQLite database with a fake scheduler
+that records the numbers it was asked to dial and dials nothing, and the Saaras, Document AI,
 Sarvam 105B and Voice Agents tests all use fake clients.
 
 What the fakes cannot measure is how well Sarvam 105B actually hears
@@ -367,6 +467,8 @@ call -> stereo recording -> caller's channel only -> 8 kHz mono
 | `passage.py` | the passage CLI, and the page cache |
 | `understand.py` | Saaras plus Sarvam 105B: one spoken sentence into a class, page and time |
 | `plan_tonight.py` | the CLI that chains all of it into the screen she approves |
+| `consent.py` | what the parent actually said: only an explicit yes is consent |
+| `consent_call.py` | the consent agent, placing the call, and writing the answer down |
 | `store.py` | the SQLite store, and the consent rule every call goes through |
 | `seed.py` | the demo class, Class 3B |
 | `tonight.py` | one sentence into a draft run, ready for her to approve |

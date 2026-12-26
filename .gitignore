@@ -17,10 +17,16 @@ textbooks/*.pdf
 textbooks/*.zip
 textbooks/.cache/
 
-# The class list and the readings. It holds children's names and parents'
-# numbers, so it is never committed.
+# The class list and the readings. It holds children's names, parents' numbers
+# and what each parent said on their consent call, so it is never committed -
+# any SQLite file here, not only the default one.
 paathshaam.db
+*.db
+*.sqlite
+*.sqlite3
 *.db-journal
+*.db-wal
+*.db-shm
 
 # Working files
 out/

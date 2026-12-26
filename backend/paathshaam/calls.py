@@ -9,6 +9,9 @@ The gate is the whole point of this module, and it is two locks, not one:
 2. **Only consented children are ever dialled.**  The list of numbers comes from
    :func:`paathshaam.store.children_to_call`, and every reading is opened
    through :func:`paathshaam.store.start_reading`, which checks consent again.
+3. **Anyone who says "stop" is never called again.**  :func:`stop_if_asked`
+   reads every finished call for it, consent call or reading, and stops the
+   whole number.
 
 Two ways to place the calls, chosen by what the workspace actually has:
 
@@ -38,13 +41,18 @@ from typing import Any, Protocol
 
 from .audio import AudioError, extract_caller_channel
 from .campaign import (
+    ALLOWED_END_TIME,
+    ALLOWED_START_TIME,
     CampaignCall,
     CampaignOutcome,
     add_cohort,
     create_campaign,
     describe_cohort_result,
+    inside_allowed_hours,
+    start_has_passed,
 )
 from .config import ScoringConfig
+from .consent import asked_to_stop
 from .models import ReadingReport
 from .store import (
     Child,
@@ -54,12 +62,14 @@ from .store import (
     approve_run,
     children_to_call,
     finish_run_if_complete,
+    get_child,
     get_class,
     get_run,
     reading_for_child,
     save_not_reached,
     save_score,
     start_reading,
+    stop_number,
 )
 from .voice_agent import (
     CallOutcome,
@@ -68,6 +78,29 @@ from .voice_agent import (
     download_recording,
     place_reading_call,
 )
+
+
+class StartTimePassed(RuntimeError):
+    """Approve was pressed after the time the run was planned to call at.
+
+    A campaign is created in ``scheduled`` status and starts itself when
+    ``start_timestamp`` is reached; there is no documented "start now".  So
+    approving a 7 pm run at 7:05 would create a campaign that has already missed
+    its own start and will never dial anybody.
+
+    Nothing is created when this is raised.  The teacher is asked instead: start
+    now, or move tonight to a time she picks.
+    """
+
+    def __init__(self, planned_for: datetime):
+        super().__init__(
+            f"tonight's calls were planned for "
+            f"{planned_for.strftime('%H:%M on %d %b %Y')}, which has passed. "
+            "A Sarvam campaign starts itself at the time it was given and "
+            "cannot be given one in the past, so nothing was scheduled: start "
+            "now, or pick a new time."
+        )
+        self.planned_for = planned_for
 
 
 @dataclass
@@ -124,6 +157,9 @@ class Scheduler(Protocol):
     """How a run's calls get placed. One of these per mode."""
 
     mode: str
+    #: True when this scheduler places the calls at the run's own ``call_at``
+    #: rather than immediately, which is what makes a missed start matter.
+    dials_at_the_planned_time: bool
 
     def schedule(
         self,
@@ -144,6 +180,10 @@ class CampaignScheduler:
     webhook_url: str | None = None
     client: Any | None = None
     mode: str = "campaign"
+    #: A campaign dials at the run's own ``call_at``, so approving after that
+    #: time has to be settled with the teacher first.  Instant outbound and demo
+    #: mode dial at once, so neither cares.
+    dials_at_the_planned_time: bool = True
 
     def schedule(
         self,
@@ -159,7 +199,20 @@ class CampaignScheduler:
                 f"run {run.id} has an unreadable call time: {run.call_at!r}"
             ) from exc
 
+        if start_has_passed(start_at):
+            # Nothing is created: a campaign cannot be given a start it has
+            # already missed, and the teacher is the one who decides whether
+            # tonight's calls go out now or at a time she picks.
+            raise StartTimePassed(start_at)
+
         notes: list[str] = []
+        if not inside_allowed_hours(start_at):
+            notes.append(
+                f"this run starts at {start_at.strftime('%H:%M')}, outside the "
+                f"{ALLOWED_START_TIME}-{ALLOWED_END_TIME} window a school may "
+                "call a family in, so Sarvam will hold the calls until the "
+                "window opens"
+            )
         if self.webhook_url is None:
             notes.append(
                 "no webhook URL was given, so Sarvam has nowhere to post each "
@@ -167,7 +220,7 @@ class CampaignScheduler:
                 "scored by hand with --interaction-id"
             )
 
-        campaign_id = create_campaign(
+        created = create_campaign(
             self.config,
             name=f"Paathshaam {school_class.label} page {run.page}",
             start_at=start_at,
@@ -191,9 +244,13 @@ class CampaignScheduler:
             )
             for child in children
         ]
+        # Which connection_configs spelling the live API took. Worth a note on
+        # the run until the owner can drop the other half of campaign.py's body.
+        notes.append(created.note)
+
         upload = add_cohort(
             self.config,
-            campaign_id,
+            created.campaign_id,
             name=f"{school_class.label} page {run.page}",
             calls=calls,
             client=self.client,
@@ -210,7 +267,7 @@ class CampaignScheduler:
             run_id=run.id,
             mode=self.mode,
             scheduled=len(children),
-            campaign_id=campaign_id,
+            campaign_id=created.campaign_id,
             cohort_id=str(upload.get("cohort_id") or "") or None,
             notes=notes,
         )
@@ -238,6 +295,9 @@ class InstantScheduler:
     webhook_url: str | None = None
     client: Any | None = None
     mode: str = "instant"
+    #: Instant outbound goes out the moment it is placed, so a planned time that
+    #: has passed changes nothing about it.
+    dials_at_the_planned_time: bool = False
 
     def schedule(
         self,
@@ -291,6 +351,20 @@ def schedule_tonight(
     run = get_run(connection, run_id)
     school_class = get_class(connection, run.class_id)
     children = children_to_call(connection, run.class_id)
+
+    # Before anything is marked approved: a scheduler that dials at the run's
+    # own time cannot be handed a time that has gone.  Checked here rather than
+    # only inside the scheduler, so a refused run is still a draft she can
+    # approve again once she has chosen a new time.
+    if getattr(scheduler, "dials_at_the_planned_time", False):
+        try:
+            planned_for = datetime.fromisoformat(run.call_at)
+        except ValueError as exc:
+            raise VoiceAgentError(
+                f"run {run.id} has an unreadable call time: {run.call_at!r}"
+            ) from exc
+        if start_has_passed(planned_for):
+            raise StartTimePassed(planned_for)
 
     if not children:
         raise PermissionError(
@@ -362,6 +436,40 @@ def reading_for_outcome(
     if row is not None:
         return int(row["id"]), int(row["child_id"])
     return None
+
+
+def stop_if_asked(
+    connection: sqlite3.Connection,
+    payload: dict[str, Any],
+    outcome: CampaignOutcome | CallOutcome,
+) -> str | None:
+    """CLAUDE.md's rule, checked on every finished call: "stop" means stop.
+
+    A family can say it on any call, not only a consent call, so every webhook
+    is read for it before anything else is done with the payload.  The whole
+    number is stopped, not one child: one family often has two children in the
+    school, and "stop calling us" means the phone.
+
+    Returns a line for the log, or ``None`` when nobody asked.
+    """
+    variables: dict[str, Any] = {}
+    for key in ("final_agent_variables", "output_agent_variables"):
+        value = payload.get(key)
+        if isinstance(value, dict):
+            variables.update(value)
+    if not asked_to_stop(payload.get("interaction_transcript"), variables):
+        return None
+
+    found = reading_for_outcome(connection, outcome)
+    if found is None:
+        return "someone asked us to stop, but the call could not be matched to a child"
+    _reading_id, child_id = found
+    child = get_child(connection, child_id)
+    stopped = stop_number(connection, child.parent_phone)
+    return (
+        f"child {child_id}: the family asked us to stop, so {stopped} child(ren) "
+        "on that number will never be called again"
+    )
 
 
 def record_not_reached(

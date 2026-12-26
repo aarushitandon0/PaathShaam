@@ -344,6 +344,12 @@ def place_reading_call(
     return attempt_id
 
 
+#: The same function under the name that fits a consent call: one instant
+#: outbound attempt, whichever agent is on our end of it.  ``consent_call`` uses
+#: this spelling so that nothing there reads as though a child were reading.
+place_instant_call = place_reading_call
+
+
 def download_recording(
     config: VoiceAgentConfig,
     interaction_id: str,

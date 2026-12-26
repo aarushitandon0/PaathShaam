@@ -23,7 +23,7 @@ A phone call is used because it reaches every home, whether the family has a sma
 ## One-time setup
 
 - The teacher photographs her class register. The Extract API reads each child's name and parent's number, which schools already collect on the UDISE+ student form. She corrects anything unclear by saying it aloud.
-- Each parent gets one short consent call in their language and says yes or no, or presses 1. Only parents who say yes are ever called again, as India's DPDP Act 2023 requires a parent's consent before a child's data is used.
+- Each parent gets one short consent call in their language and says yes or no out loud. (Not "or presses 1": Sarvam's docs say DTMF keypad input is planned and no webhook field reports a keypress, so there is nothing to press yet.) Only parents who say an explicit yes are ever called again, as India's DPDP Act 2023 requires a parent's consent before a child's data is used, and anyone who says "stop" on any call is never called again.
 
 ## Build order
 

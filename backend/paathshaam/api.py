@@ -6,18 +6,24 @@ Four screens and one webhook, in the order a teacher meets them:
 
 * ``GET  /``                          her page (served from /frontend)
 * ``POST /api/plan``                  she says or types "Class 3B, page 32"
+* ``POST /api/children/{id}/consent-call``     one consent call to one parent
+* ``POST /api/classes/{id}/consent-calls``    everyone who has not answered yet
 * ``GET  /api/runs/{id}``             the approval screen: page, time, children
 * ``POST /api/runs/{id}/approve``     **the only thing that places a call**
 * ``GET  /api/runs/{id}/report``      the morning list, needs-help first
 * ``GET  /api/runs/{id}/children/{child_id}``  one child's page, word by word
 * ``POST /call-webhook``              Sarvam posts each finished call here
 
-Two rules this module exists to keep:
+Four rules this module exists to keep:
 
 * Nothing is called until ``/approve``, and ``/approve`` refuses a run that was
   already approved.
 * Every number comes from :func:`paathshaam.store.children_to_call`, so a child
   without consent is not callable through any route here.
+* A consent flag is set only by a parent's own answer on a consent call, and
+  only when that answer is an explicit yes.  Demo mode may not ask at all.
+* ``/call-webhook`` refuses every request that does not carry
+  ``PAATHSHAAM_WEBHOOK_TOKEN``, and refuses everything when it is not set.
 
 In demo mode (``PAATHSHAAM_DEMO=1``) ``/approve`` places no call at all and
 fills the report in from saved recordings or a simulated reading.  Every
@@ -27,8 +33,10 @@ response carries ``demo: true`` so the page can say so on its face.
 from __future__ import annotations
 
 import os
+import secrets
 import sqlite3
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -51,21 +59,42 @@ from .calls import (
     CampaignScheduler,
     InstantScheduler,
     ScheduleResult,
+    StartTimePassed,
     handle_outcome,
     schedule_tonight,
+    stop_if_asked,
 )
-from .campaign import parse_campaign_webhook_payload
+from .campaign import (
+    ALLOWED_END_TIME,
+    ALLOWED_START_TIME,
+    inside_allowed_hours,
+    parse_campaign_webhook_payload,
+    soonest_start,
+    start_has_passed,
+)
+from .consent_call import (
+    consent_agent_config,
+    handle_consent_outcome,
+    is_consent_payload,
+    request_consent,
+    request_consent_for_class,
+)
 from .config import REPO_ROOT, MissingAPIKey, ScoringConfig, load_env
 from .demo import DemoScheduler, demo_mode_on
 from .report import child_detail, morning_report
 from .sarvam_client import SarvamCallFailed, build_client
 from .store import (
+    ConsentMissing,
     StoreError,
     connect,
+    call_time_label,
+    consent_states,
     get_class,
+    get_run,
     list_children,
     list_classes,
     list_runs,
+    reschedule_run,
     stop_child,
 )
 from .tonight import PlanningFailed, plan_for_run, plan_tonight
@@ -80,9 +109,9 @@ from .voice_agent import (
 #: The teacher's page.
 FRONTEND_DIR = REPO_ROOT / "frontend"
 
-#: The token Sarvam's webhook URL must carry, when one is set. Without it the
-#: endpoint takes any POST, which is fine on localhost and not fine behind a
-#: public tunnel.
+#: The token Sarvam's webhook URL must carry.  Every request to
+#: ``/call-webhook`` is checked against it, and with no token set the endpoint
+#: accepts nothing at all: it is the only check Sarvam's inline webhooks allow.
 WEBHOOK_TOKEN_ENV = "PAATHSHAAM_WEBHOOK_TOKEN"
 
 app = FastAPI(
@@ -118,19 +147,33 @@ def call_config_or_none() -> VoiceAgentConfig | None:
         return None
 
 
+def webhook_token() -> str:
+    """The secret that every webhook request has to carry, from ``.env``.
+
+    Empty when it has not been set, which is a configuration error rather than
+    a mode: ``/call-webhook`` refuses every request until it is set, because an
+    open endpoint on a public tunnel is a stranger's POST writing into a
+    child's results.
+    """
+    load_env()
+    return os.environ.get(WEBHOOK_TOKEN_ENV, "").strip()
+
+
 def public_webhook_url() -> str | None:
     """The address Sarvam should post finished calls to, from ``.env``.
 
     ``PAATHSHAAM_WEBHOOK_BASE`` is the public base of this server, for example
-    a cloudflared tunnel's ``https://abc.trycloudflare.com``.  Without it the
-    calls still go out, but nothing tells us when they finish.
+    a cloudflared tunnel's ``https://abc.trycloudflare.com``.  Without it, or
+    without ``PAATHSHAAM_WEBHOOK_TOKEN``, the calls still go out but nothing
+    tells us when they finish: a URL is never handed to Sarvam without the
+    token, since the endpoint would refuse the delivery anyway.
     """
     load_env()
     base = os.environ.get("PAATHSHAAM_WEBHOOK_BASE", "").strip().rstrip("/")
-    if not base:
+    token = webhook_token()
+    if not base or not token:
         return None
-    token = os.environ.get(WEBHOOK_TOKEN_ENV, "").strip()
-    return f"{base}/call-webhook" + (f"?token={token}" if token else "")
+    return f"{base}/call-webhook?token={token}"
 
 
 # ---------------------------------------------------------------------------
@@ -177,14 +220,35 @@ def settings() -> dict[str, Any]:
             "the six SARVAM_* Voice Agents settings are not all in .env "
             "(see agent/README.md)"
         )
-    if public_webhook_url() is None:
+    if not os.environ.get("PAATHSHAAM_WEBHOOK_BASE", "").strip():
         blockers.append(
             "PAATHSHAAM_WEBHOOK_BASE is not set, so Sarvam cannot tell us when "
             "a call finishes"
         )
+    if not webhook_token():
+        blockers.append(
+            "PAATHSHAAM_WEBHOOK_TOKEN is not set. /call-webhook refuses every "
+            "request without it, so no finished call can reach us at all."
+        )
+    consent_blocker = ""
+    try:
+        consent_agent_config(call_config) if call_config else None
+    except (MissingCallConfig, MissingAPIKey) as exc:
+        consent_blocker = str(exc)
+    if consent_blocker:
+        blockers.append(consent_blocker)
+
     return {
         "demo_mode": demo,
         "can_place_calls": call_config is not None and not demo,
+        # The consent call needs its own agent and a reachable webhook: a
+        # parent's answer that cannot get back to us is worse than not asking.
+        "can_ask_for_consent": (
+            not demo
+            and call_config is not None
+            and not consent_blocker
+            and public_webhook_url() is not None
+        ),
         "blockers": blockers,
         "wcpm_target": config.wcpm_target,
         "default_call_time": config.default_call_time,
@@ -222,10 +286,16 @@ def children(
     except StoreError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     kids = list_children(db, class_id)
+    states = consent_states(db, class_id)
     return {
         "class": school_class.to_dict(),
-        "children": [child.to_dict() for child in kids],
+        "children": [
+            {**child.to_dict(), "consent_call": states.get(child.id)} for child in kids
+        ],
         "will_be_called": sum(1 for c in kids if c.may_be_called),
+        "needing_consent": sum(
+            1 for c in kids if not c.consent and not c.stopped
+        ),
     }
 
 
@@ -241,6 +311,142 @@ def stop(child_id: int, db: sqlite3.Connection = Depends(get_db)) -> dict[str, A
     except StoreError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"stopped": child_id}
+
+
+# ---------------------------------------------------------------------------
+# The consent call: the only way a parent's yes gets into the store.
+# ---------------------------------------------------------------------------
+
+
+def consent_call_config() -> VoiceAgentConfig:
+    """The consent agent's settings, or a readable refusal.
+
+    Demo mode is refused outright rather than simulated.  A pretend yes is not
+    consent, and the one thing in this app that may never be faked for a demo
+    video is a parent agreeing to have their child called.
+    """
+    if demo_mode_on():
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "consent is never asked for in demo mode",
+                "hint": (
+                    "A simulated yes is not a parent's consent. Turn "
+                    "PAATHSHAAM_DEMO off and place the consent call for real, "
+                    "or set the flag by hand for a number whose owner has "
+                    "agreed in person."
+                ),
+            },
+        )
+    try:
+        return consent_agent_config()
+    except (MissingCallConfig, MissingAPIKey) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": str(exc),
+                "hint": "agent/README.md says how to create the consent agent.",
+            },
+        ) from exc
+
+
+def consent_webhook_url() -> str:
+    """Where the parent's answer comes back to, or a refusal to call at all.
+
+    A consent call with nowhere to report to would ask a parent a question and
+    then throw the answer away, which would mean asking them again.  Better not
+    to ring them.
+    """
+    url = public_webhook_url()
+    if url is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": (
+                    "a consent call cannot be placed without a reachable "
+                    "webhook: the parent's answer would be lost"
+                ),
+                "hint": (
+                    "Set PAATHSHAAM_WEBHOOK_BASE to this server's public "
+                    "address (a cloudflared or ngrok tunnel) and "
+                    f"{WEBHOOK_TOKEN_ENV} to a secret of your own, then try "
+                    "again."
+                ),
+            },
+        )
+    return url
+
+
+@app.post("/api/children/{child_id}/consent-call")
+def ask_one_for_consent(
+    child_id: int,
+    db: sqlite3.Connection = Depends(get_db),
+    config: ScoringConfig = Depends(scoring_config),
+) -> dict[str, Any]:
+    """Ask one parent for consent. The phone rings now.
+
+    Nothing is recorded here: the flag is set only when the parent's own answer
+    comes back to ``/call-webhook``.
+    """
+    call_config = consent_call_config()
+    webhook_url = consent_webhook_url()
+    try:
+        placed = request_consent(
+            db,
+            child_id,
+            config=call_config,
+            webhook_url=webhook_url,
+            call_time=config.default_call_time,
+        )
+    except ConsentMissing as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except VoiceAgentError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {
+        "asked": [placed.to_dict()],
+        "problems": [],
+        "note": (
+            "nothing is recorded until the parent's answer comes back; only an "
+            "explicit yes sets consent"
+        ),
+    }
+
+
+@app.post("/api/classes/{class_id}/consent-calls")
+def ask_class_for_consent(
+    class_id: int,
+    db: sqlite3.Connection = Depends(get_db),
+    config: ScoringConfig = Depends(scoring_config),
+) -> dict[str, Any]:
+    """Ask everyone in the class who has not answered yet.
+
+    A family who already said yes is not asked again, and a family who said stop
+    is never asked again at all.
+    """
+    try:
+        get_class(db, class_id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    call_config = consent_call_config()
+    webhook_url = consent_webhook_url()
+    placed, problems = request_consent_for_class(
+        db,
+        class_id,
+        config=call_config,
+        webhook_url=webhook_url,
+        call_time=config.default_call_time,
+    )
+    return {
+        "asked": [call.to_dict() for call in placed],
+        "problems": problems,
+        "note": (
+            "nothing is recorded until each parent's answer comes back; only an "
+            "explicit yes sets consent"
+        ),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -384,6 +590,65 @@ def build_scheduler(
     return CampaignScheduler(config=call_config, webhook_url=webhook_url), steps
 
 
+def parse_new_call_time(raw: str, *, now: datetime | None = None) -> datetime:
+    """Read the time the teacher picked on the late-approval screen.
+
+    Accepts ``"now"``, a bare ``"19:30"`` - meaning tonight - and a full
+    ``"2026-12-26T19:30"``.  Raises :class:`ValueError` with a line she can read.
+    """
+    now = now or datetime.now()
+    text = raw.strip()
+    if text.lower() == "now":
+        return soonest_start(now=now)
+    try:
+        if len(text) <= 5 and ":" in text:
+            hour, minute = (int(part) for part in text.split(":", 1))
+            when = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        else:
+            when = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(
+            f"{raw!r} is not a time this app can read; say it as 19:30"
+        ) from exc
+    if start_has_passed(when, now=now):
+        raise ValueError(
+            f"{when.strftime('%H:%M')} has passed too; pick a time that is "
+            "still ahead, or start now"
+        )
+    return when
+
+
+def late_approval_choice(run: Any, *, now: datetime | None = None) -> dict[str, Any]:
+    """What the screen offers when Approve is pressed after the planned time.
+
+    A choice, not an error: start now, or move tonight to a time she picks.
+    Nothing has been scheduled when this is returned.
+    """
+    now = now or datetime.now()
+    start_now = soonest_start(now=now)
+    return {
+        "error": (
+            f"tonight's calls were planned for {call_time_label(run.call_at)}, "
+            "which has "
+            "passed. Nothing has been scheduled."
+        ),
+        "code": "start_time_passed",
+        "hint": (
+            "A Sarvam campaign starts itself at the time it was given and "
+            "cannot be given one in the past. Approve again with "
+            '{"when": "now"} or {"when": "19:30"}.'
+        ),
+        "planned_for": run.call_at,
+        "options": {
+            "start_now": start_now.isoformat(timespec="minutes"),
+            "start_now_label": start_now.strftime("%H:%M"),
+            "pick_a_time": True,
+            "allowed_hours": f"{ALLOWED_START_TIME}-{ALLOWED_END_TIME}",
+            "start_now_is_inside_allowed_hours": inside_allowed_hours(start_now),
+        },
+    }
+
+
 @app.post("/api/runs/{run_id}/approve")
 def approve(
     run_id: int,
@@ -395,6 +660,11 @@ def approve(
 
     ``{"mode": "instant"}`` forces the instant-outbound loop instead of a
     campaign, for a workspace where campaigns are not enabled.
+
+    ``{"when": "now"}`` or ``{"when": "19:30"}`` answers the late-approval
+    question: a campaign cannot be given a start time that has already gone, so
+    approving a 7 pm run at 7:05 comes back as a **409 with a choice** until one
+    of those is sent.
     """
     prefer_instant = str(payload.get("mode") or "").lower() == "instant"
     scheduler, steps = build_scheduler(config, prefer_instant=prefer_instant)
@@ -407,8 +677,41 @@ def approve(
             },
         )
 
+    moved_to: str | None = None
+    if getattr(scheduler, "dials_at_the_planned_time", False):
+        try:
+            run = get_run(db, run_id)
+        except StoreError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        if start_has_passed(datetime.fromisoformat(run.call_at)):
+            chosen = str(payload.get("when") or "").strip()
+            if not chosen:
+                # Nothing is scheduled and the run stays a draft, so she can
+                # approve it again the moment she has picked a time.
+                raise HTTPException(
+                    status_code=409, detail=late_approval_choice(run)
+                )
+            try:
+                when = parse_new_call_time(chosen)
+                run = reschedule_run(
+                    db, run_id, when.isoformat(timespec="minutes")
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"error": str(exc), "code": "bad_time"},
+                ) from exc
+            except StoreError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            moved_to = run.call_at
+
     try:
         result: ScheduleResult = schedule_tonight(db, run_id, scheduler)
+    except StartTimePassed as exc:
+        raise HTTPException(
+            status_code=409, detail=late_approval_choice(get_run(db, run_id))
+        ) from exc
     except StoreError as exc:
         # Already approved, or no such run. Not an error the teacher caused.
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -420,6 +723,13 @@ def approve(
     out = result.to_dict()
     out["dashboard_steps"] = [*steps, *result.dashboard_steps]
     out["demo"] = demo_mode_on()
+    if moved_to:
+        out["moved_to"] = moved_to
+        out["notes"] = [
+            f"approved after the planned time, so tonight's calls were moved to "
+            f"{datetime.fromisoformat(moved_to).strftime('%H:%M')}",
+            *out["notes"],
+        ]
     return out
 
 
@@ -468,14 +778,34 @@ def _score_in_background(payload: dict[str, Any]) -> None:
     Sarvam wants a prompt 200, and scoring a minute of audio through the Saaras
     batch API takes much longer than that, so the work happens here with its own
     connection.
+
+    Three kinds of payload arrive at the one endpoint: a consent call, a
+    campaign reading call and an instant-outbound reading call.  A consent call
+    is told apart by the ``purpose`` we put in its own metadata, and the two
+    reading shapes by ``connectivity_status``/``campaign_id``.
     """
     connection = connect()
     try:
         outcome: Any
+        if is_consent_payload(payload):
+            print(
+                "[call-webhook] "
+                + handle_consent_outcome(
+                    connection, payload, parse_webhook_payload(payload)
+                )
+            )
+            return
+
         if "connectivity_status" in payload or "campaign_id" in payload:
             outcome = parse_campaign_webhook_payload(payload)
         else:
             outcome = parse_webhook_payload(payload)
+
+        # Before anything else: a family can ask us to stop on any call.
+        stopped = stop_if_asked(connection, payload, outcome)
+        if stopped:
+            print(f"[call-webhook] {stopped}")
+
         handle_outcome(
             connection,
             outcome,
@@ -500,10 +830,24 @@ async def call_webhook(
 
     The docs do not document a signature on an inline-URL delivery, so the
     only check available is the one-off token in the URL we handed Sarvam.
+    **Every** request is checked against it, and if no token is configured at
+    all the endpoint refuses everything rather than accepting anything: this URL
+    lives on a public tunnel, and what it writes into is children's results.
     """
-    load_env()
-    token = os.environ.get(WEBHOOK_TOKEN_ENV, "").strip()
-    if token and request.query_params.get("token") != token:
+    token = webhook_token()
+    if not token:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"{WEBHOOK_TOKEN_ENV} is not set, so this endpoint accepts "
+                "nothing. Put a secret of your own in .env and use the URL "
+                "/api/settings reports."
+            ),
+        )
+    given = request.query_params.get("token") or request.headers.get(
+        "X-Paathshaam-Token", ""
+    )
+    if not secrets.compare_digest(str(given), token):
         raise HTTPException(status_code=403, detail="bad or missing token")
 
     try:

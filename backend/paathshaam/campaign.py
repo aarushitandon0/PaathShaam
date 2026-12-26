@@ -46,15 +46,19 @@ table, but its own worked example sends ``{connection_id, phone_numbers: [...],
 weight}``.  Both are sent here - the keys are additive and a field table and a
 worked example disagreeing is the API's problem, not the teacher's - and
 ``agent/README.md`` records it so the owner can drop whichever half turns out
-to be ignored.
+to be ignored.  :func:`create_campaign` also **logs which shape the API
+accepted** - and, if the combined body is refused with a 422, tries each
+spelling on its own and logs the one that worked - so the first real campaign
+settles the question instead of leaving it open for ever.
 
 Nothing here logs or returns the API key.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta
 from typing import Any
 
 from .voice_agent import (
@@ -66,6 +70,19 @@ from .voice_agent import (
 
 #: Campaigns and cohorts, per the Voice Agents API introduction.
 SCHEDULING_BASE_URL = "https://apps.sarvam.ai/api/scheduling"
+
+#: Everything this module wants the owner to see after the first real campaign
+#: goes out - above all which ``connection_configs`` shape Sarvam accepted.
+logger = logging.getLogger("paathshaam.campaign")
+
+#: The three ways the connection can be spelled.  ``both`` is what goes out
+#: first, since the keys are additive and the docs disagree with themselves; the
+#: other two exist so that a 422 can be answered with one half at a time instead
+#: of with a guess.
+SHAPE_BOTH = "both"
+SHAPE_PHONE_NUMBERS = "phone_numbers"
+SHAPE_AGENT_PHONE_NUMBER = "agent_phone_number"
+CONNECTION_SHAPES = (SHAPE_BOTH, SHAPE_PHONE_NUMBERS, SHAPE_AGENT_PHONE_NUMBER)
 
 #: Dials per second.  A class is tens of children, not thousands, and a whole
 #: village answering at once is worse than a minute's wait, so this is slow on
@@ -103,6 +120,17 @@ DEFAULT_CAMPAIGN_HOURS = 3.0
 
 #: A cohort takes at most 1000 contacts per request.
 MAX_COHORT_USERS = 1000
+
+#: A campaign has no documented "start now": it is created in ``scheduled``
+#: status and starts itself when ``start_timestamp`` is reached.  So a start
+#: time must be a little way ahead, far enough for the create request and the
+#: cohort upload to both be finished before the first call goes out.  Anything
+#: closer than this counts as a start that has passed.
+MIN_START_LEAD_MINUTES = 2
+#: What "start now" actually means: comfortably past the minimum above, so that
+#: a campaign created from the teacher's own "start now" is never itself
+#: rejected as too close.
+START_NOW_MINUTES = 5
 
 #: Cohort upload statuses.
 COHORT_COMPLETED = "completed"
@@ -249,11 +277,123 @@ def parse_campaign_webhook_payload(payload: dict[str, Any]) -> CampaignOutcome:
     )
 
 
+# ---------------------------------------------------------------------------
+# Approving after the planned start time.
+# ---------------------------------------------------------------------------
+
+
+def _comparable(start_at: datetime, now: datetime) -> tuple[datetime, datetime]:
+    """Make two datetimes comparable when only one of them carries an offset.
+
+    Run times are stored naive and local (``2026-12-26T19:00``), but a start
+    time handed in from elsewhere may carry an offset, and comparing the two
+    raises.  The naive one is read as being in the other's zone, which is what
+    a school in one town means by seven in the evening.
+    """
+    if (start_at.tzinfo is None) == (now.tzinfo is None):
+        return start_at, now
+    if start_at.tzinfo is None:
+        return start_at.replace(tzinfo=now.tzinfo), now
+    return start_at, now.replace(tzinfo=start_at.tzinfo)
+
+
+def start_has_passed(
+    start_at: datetime,
+    *,
+    now: datetime | None = None,
+    lead_minutes: int = MIN_START_LEAD_MINUTES,
+) -> bool:
+    """Whether this start time is too close or already gone.
+
+    A campaign created with a ``start_timestamp`` in the past has missed its own
+    start, so the teacher has to be asked what she wants instead of being handed
+    a campaign that will never dial.  Pure, so it is unit tested.
+    """
+    start_at, now = _comparable(start_at, now or datetime.now())
+    return start_at <= now + timedelta(minutes=lead_minutes)
+
+
+def soonest_start(
+    *,
+    now: datetime | None = None,
+    lead_minutes: int = START_NOW_MINUTES,
+) -> datetime:
+    """What "start now" means: the soonest start a campaign can really be given.
+
+    Comfortably past :data:`MIN_START_LEAD_MINUTES`, so that the time this hands
+    back is never itself refused by :func:`start_has_passed` a moment later.
+    """
+    return (now or datetime.now()).replace(second=0, microsecond=0) + timedelta(
+        minutes=lead_minutes
+    )
+
+
+def inside_allowed_hours(when: datetime) -> bool:
+    """Whether a start falls inside the evening window the campaign allows.
+
+    ``allowed_schedule`` is 18:00-20:30 ``Asia/Kolkata``, and Sarvam holds a
+    call outside it rather than placing it, so a "start now" at four in the
+    afternoon is a campaign that waits two hours.  The teacher is told, not
+    refused: waiting until six is the right behaviour, it just must not be a
+    surprise.
+    """
+    start = time.fromisoformat(ALLOWED_START_TIME)
+    end = time.fromisoformat(ALLOWED_END_TIME)
+    return start <= when.time() <= end
+
+
+def build_connection_configs(
+    config: VoiceAgentConfig, shape: str = SHAPE_BOTH
+) -> list[dict[str, Any]]:
+    """One ``connection_configs`` entry, in whichever spelling is asked for.
+
+    The create-campaign page's field table types the entry as
+    ``{connection_id, agent_phone_number}``; its own worked example, and the
+    ``phone_rotation`` description on the same page, use
+    ``{connection_id, phone_numbers: [...], weight}``.  Until one real campaign
+    settles it, ``both`` goes out and :func:`create_campaign` logs what happened.
+    """
+    if shape not in CONNECTION_SHAPES:
+        raise ValueError(
+            f"connection shape must be one of {CONNECTION_SHAPES}, got {shape!r}"
+        )
+    entry: dict[str, Any] = {"connection_id": config.connection_id}
+    if shape in (SHAPE_BOTH, SHAPE_AGENT_PHONE_NUMBER):
+        entry["agent_phone_number"] = config.agent_phone_number
+    if shape in (SHAPE_BOTH, SHAPE_PHONE_NUMBERS):
+        entry["phone_numbers"] = [config.agent_phone_number]
+        entry["weight"] = 1
+    return [entry]
+
+
+def describe_connection_shape(shape: str) -> str:
+    """One line for the run's notes and the owner's log, naming what was sent."""
+    if shape == SHAPE_BOTH:
+        return (
+            "Sarvam accepted connection_configs with BOTH spellings "
+            "(agent_phone_number and phone_numbers+weight), so it has not said "
+            "which one it reads; check the dashboard that the campaign dialled "
+            "out on the right number, then drop the other half"
+        )
+    if shape == SHAPE_PHONE_NUMBERS:
+        return (
+            "Sarvam rejected the combined connection_configs and accepted "
+            "{connection_id, phone_numbers, weight} - the worked example's "
+            "shape. Drop agent_phone_number from campaign.py"
+        )
+    return (
+        "Sarvam rejected the combined connection_configs and accepted "
+        "{connection_id, agent_phone_number} - the field table's shape. Drop "
+        "phone_numbers and weight from campaign.py"
+    )
+
+
 def build_campaign_body(
     config: VoiceAgentConfig,
     *,
     name: str,
     start_at: datetime,
+    connection_shape: str = SHAPE_BOTH,
     webhook_url: str | None = None,
     webhook_metadata: dict[str, Any] | None = None,
     attempts_per_second: float = DEFAULT_ATTEMPTS_PER_SECOND,
@@ -283,17 +423,10 @@ def build_campaign_body(
         "app_type": "agent",
         "app_version": config.app_version,
         "attempts_per_second": attempts_per_second,
-        "connection_configs": [
-            {
-                "connection_id": config.connection_id,
-                # The field table and the worked example on the create-campaign
-                # page disagree about this entry's shape, so both spellings of
-                # the number go out; see this module's docstring.
-                "agent_phone_number": config.agent_phone_number,
-                "phone_numbers": [config.agent_phone_number],
-                "weight": 1,
-            }
-        ],
+        # The field table and the worked example on the create-campaign page
+        # disagree about this entry's shape, so by default both spellings of the
+        # number go out; see this module's docstring.
+        "connection_configs": build_connection_configs(config, connection_shape),
         "retry_config": {
             "max_retries": max_retries,
             "retry_interval_minutes": retry_interval_minutes,
@@ -367,6 +500,32 @@ def _campaigns_url(config: VoiceAgentConfig) -> str:
     )
 
 
+@dataclass(frozen=True)
+class CreatedCampaign:
+    """Tonight's campaign at Sarvam, and which request body it took.
+
+    ``connection_shape`` is the point of this type: it is the first hard
+    evidence about which ``connection_configs`` spelling the live API reads, so
+    it goes into the log, into the run's notes and onto the teacher's screen
+    until the owner can drop the other half.
+    """
+
+    campaign_id: str
+    connection_shape: str = SHAPE_BOTH
+    #: Shapes the API refused with a 422 before this one was accepted.
+    rejected_shapes: list[str] = field(default_factory=list)
+
+    @property
+    def note(self) -> str:
+        return describe_connection_shape(self.connection_shape)
+
+
+def _status_code(exc: Exception) -> int | None:
+    """The HTTP status behind an httpx error, if there is one."""
+    response = getattr(exc, "response", None)
+    return getattr(response, "status_code", None)
+
+
 def create_campaign(
     config: VoiceAgentConfig,
     *,
@@ -378,46 +537,85 @@ def create_campaign(
     attempts_per_second: float = DEFAULT_ATTEMPTS_PER_SECOND,
     max_retries: int = DEFAULT_MAX_RETRIES,
     retry_interval_minutes: int = DEFAULT_RETRY_INTERVAL_MINUTES,
+    connection_shapes: tuple[str, ...] = CONNECTION_SHAPES,
     timeout_seconds: float = 30.0,
     client: Any | None = None,
-) -> str:
-    """Create tonight's campaign. Returns its ``campaign_id``.
+) -> CreatedCampaign:
+    """Create tonight's campaign. Returns it, with the shape Sarvam accepted.
 
     The campaign is created in ``scheduled`` status and starts itself when
     ``start_at`` is reached, so this can be called the moment the teacher
     presses Approve, hours before the calls go out.
-    """
-    body = build_campaign_body(
-        config,
-        name=name,
-        start_at=start_at,
-        webhook_url=webhook_url,
-        webhook_metadata=webhook_metadata,
-        attempts_per_second=attempts_per_second,
-        max_retries=max_retries,
-        retry_interval_minutes=retry_interval_minutes,
-        description=description,
-    )
 
+    Both ``connection_configs`` spellings go out in the first request.  If
+    Sarvam answers **422** - the only error the create-campaign page documents,
+    and what a rejected body looks like - each spelling is then tried on its
+    own, and whichever is accepted is logged and returned.  Any other status is
+    raised at once: a 401 is not a reason to send the request again.
+    """
     owns_client = client is None
     http = client or _client(timeout_seconds)
+    rejected: list[str] = []
     try:
-        response = http.post(_campaigns_url(config), json=body)
-        response.raise_for_status()
-        campaign_id = str(response.json().get("campaign_id") or "").strip()
-    except Exception as exc:  # noqa: BLE001 - re-raised with a safe message
-        raise VoiceAgentError(
-            f"could not create tonight's campaign: {_describe_http_error(exc)}"
-        ) from exc
+        for index, shape in enumerate(connection_shapes):
+            body = build_campaign_body(
+                config,
+                name=name,
+                start_at=start_at,
+                connection_shape=shape,
+                webhook_url=webhook_url,
+                webhook_metadata=webhook_metadata,
+                attempts_per_second=attempts_per_second,
+                max_retries=max_retries,
+                retry_interval_minutes=retry_interval_minutes,
+                description=description,
+            )
+            try:
+                response = http.post(_campaigns_url(config), json=body)
+                response.raise_for_status()
+                payload = response.json()
+            except Exception as exc:  # noqa: BLE001 - re-raised with a safe message
+                last = index == len(connection_shapes) - 1
+                if _status_code(exc) == 422 and not last:
+                    rejected.append(shape)
+                    logger.warning(
+                        "campaign create refused connection_configs shape %r "
+                        "(HTTP 422); trying %r next",
+                        shape,
+                        connection_shapes[index + 1],
+                    )
+                    continue
+                raise VoiceAgentError(
+                    f"could not create tonight's campaign: "
+                    f"{_describe_http_error(exc)}"
+                ) from exc
+
+            campaign_id = str((payload or {}).get("campaign_id") or "").strip()
+            if not campaign_id:
+                raise VoiceAgentError(
+                    "Sarvam accepted the campaign but returned no campaign_id"
+                )
+            created = CreatedCampaign(
+                campaign_id=campaign_id,
+                connection_shape=shape,
+                rejected_shapes=rejected,
+            )
+            # The line the owner is waiting for after the first real campaign.
+            logger.info(
+                "campaign %s created with connection_configs shape %r. %s",
+                campaign_id,
+                shape,
+                created.note,
+            )
+            return created
     finally:
         if owns_client:
             http.close()
 
-    if not campaign_id:
-        raise VoiceAgentError(
-            "Sarvam accepted the campaign but returned no campaign_id"
-        )
-    return campaign_id
+    raise VoiceAgentError(  # pragma: no cover - the loop either returns or raises
+        "could not create tonight's campaign: no connection_configs shape was "
+        "accepted"
+    )
 
 
 def add_cohort(

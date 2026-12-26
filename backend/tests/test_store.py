@@ -90,8 +90,10 @@ def test_stop_takes_a_child_off_the_list_for_good(db, class_id):
     stop_child(db, child_id)
 
     assert children_to_call(db, class_id) == []
-    # And consent cannot put them back: a stopped family stays stopped.
-    set_consent(db, child_id, consent=True)
+    # And consent cannot put them back: a stopped family stays stopped, and
+    # trying to set the flag again is refused rather than quietly filtered.
+    with pytest.raises(StoreError):
+        set_consent(db, child_id, consent=True)
     assert children_to_call(db, class_id) == []
     assert get_child(db, child_id).why_not_called() == (
         "the family asked us to stop calling"

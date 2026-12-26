@@ -1,6 +1,6 @@
 # The teacher's page
 
-Three screens, no framework and no build step. The backend serves this folder,
+Four screens, no framework and no build step. The backend serves this folder,
 so there is nothing to compile and nothing to deploy separately.
 
 ```
@@ -11,8 +11,9 @@ uvicorn paathshaam.api:app --reload --port 8000
 
 | File | Screen |
 |---|---|
-| `index.html` | **Say tonight's page.** She types or speaks one sentence. |
-| `approve.html?run=1` | **Check and approve.** The page, the time, and exactly who will be called. Nothing is called until she presses the button here. |
+| `index.html` | **Say tonight's page.** She types or speaks one sentence. Each class on the register links to its own list. |
+| `class.html?class=1` | **The class list.** Who may be called and who has not answered a consent call, with **Ask for consent** for one child or for everyone still to answer. |
+| `approve.html?run=1` | **Check and approve.** The page, the time, and exactly who will be called. Nothing is called until she presses the button here. Approving after the planned time asks her to start now or pick a new time. |
 | `report.html?run=1` | **This morning.** One row per child, the ones who need help at the top. Tapping a child opens tonight's page with every word marked. |
 | `app.css` | The whole look. |
 | `app.js` | Fetching and the shared bits of rendering. |
@@ -22,7 +23,7 @@ uvicorn paathshaam.api:app --reload --port 8000
 Every colour, radius, shadow and typeface is a custom property in `:root` at the
 top of `app.css`, and the dark palette is the same names redefined twice below
 it (once under `prefers-color-scheme`, once under `[data-theme="dark"]`, so a
-toggle would win in both directions). Change those tokens and the three screens
+toggle would win in both directions). Change those tokens and all four screens
 change together.
 
 The markup carries no utility classes and no inline styles. A `<section
@@ -41,9 +42,14 @@ meanings whatever else changes:
 
 ## What the screens will not do
 
-- **Nothing here can place a call.** The only route that does is
+- **Nothing here can place a reading call.** The only route that does is
   `POST /api/runs/{id}/approve`, and it refuses a run that was already approved,
-  so the button cannot be pressed twice into two rounds of calls.
+  so the button cannot be pressed twice into two rounds of calls. The consent
+  buttons place a consent call and nothing else: they set no flag, because only
+  the parent's own answer does that.
+- **Nothing here can give a child consent.** There is no button that sets the
+  flag, in any screen, and in demo mode the consent buttons are off altogether
+  with the banner saying why: a pretend yes is not a parent's consent.
 - **A parent's number is never sent to the browser in full.** The API returns
   `parent_phone_masked`, which is the last four digits, so a screenshot or a
   demo video cannot leak a family's number.
@@ -54,3 +60,6 @@ meanings whatever else changes:
   every screen carries the orange banner and each simulated
   reading carries its own `simulated` tag, because a demo that looks like a real
   call is worse than no demo.
+- **A refusal is sometimes a question.** Approving after the planned time comes
+  back as a 409 carrying two options rather than an error, and `approve.html`
+  shows them as two buttons: start now, or move tonight to a time she picks.

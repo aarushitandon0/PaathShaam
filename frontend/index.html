@@ -168,11 +168,17 @@ async function load() {
       const li = document.createElement('li');
       li.innerHTML = `<span class="name"></span>
         <span class="pill"></span>
-        <span class="phone"></span>`;
+        <span class="phone"></span>
+        <a></a>`;
       li.querySelector('.name').textContent = row.label;
       li.querySelector('.pill').textContent =
         `${row.consented} of ${row.children} may be called`;
       li.querySelector('.phone').textContent = row.teacher_name;
+      const link = li.querySelector('a');
+      link.href = `class.html?class=${row.id}`;
+      link.textContent = row.consented < row.children
+        ? 'Ask for consent →'
+        : 'The class list →';
       list.appendChild(li);
     });
     document.getElementById('classes-summary').textContent =

@@ -248,6 +248,9 @@ def test_a_webhook_for_a_call_we_never_placed_is_ignored(db, class_id, config):
 @pytest.fixture
 def client(db_file, monkeypatch) -> TestClient:
     monkeypatch.setenv("PAATHSHAAM_DEMO", "1")
+    # /call-webhook refuses every request when no token is configured, so the
+    # tests that post to it configure one, exactly as a real tunnel must.
+    monkeypatch.setenv("PAATHSHAAM_WEBHOOK_TOKEN", "test-token")
     from paathshaam.api import app
 
     return TestClient(app)
@@ -333,7 +336,12 @@ def test_approving_twice_over_http_is_a_conflict_not_a_second_round_of_calls(
 
 
 def test_a_webhook_without_an_attempt_id_is_refused(client):
-    assert client.post("/call-webhook", json={"status": "connected"}).status_code == 400
+    assert (
+        client.post(
+            "/call-webhook?token=test-token", json={"status": "connected"}
+        ).status_code
+        == 400
+    )
 
 
 def test_the_teachers_page_is_served(client):

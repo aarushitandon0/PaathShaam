@@ -296,6 +296,9 @@ class DemoScheduler:
     score_now: bool = True
     client: Any | None = None
     mode: str = "demo"
+    #: Demo mode rings nothing and waits for nothing, so a planned time that has
+    #: already passed does not stop it.
+    dials_at_the_planned_time: bool = False
     notes: list[str] = field(default_factory=list)
 
     def schedule(

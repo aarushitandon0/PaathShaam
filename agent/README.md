@@ -1,8 +1,11 @@
-# The reading agent, and what has to be set up by hand
+# The two agents, and what has to be set up by hand
 
-`reading_agent.yaml` next to this file is what the agent says and how it should
-behave. This page is what you have to do in the Sarvam dashboard before one test
-call can be placed, and where each `.env` setting comes from.
+`reading_agent.yaml` is what the **evening reading agent** says, and
+`consent_agent.yaml` is what the **consent agent** says - two separate agents,
+each with its own ID and its own committed version.
+
+This page is what you have to do in the Sarvam dashboard before one test call
+can be placed, and where each `.env` setting comes from.
 
 ## The honest part first: the agent cannot be created from code
 
@@ -21,15 +24,15 @@ serves the full agent-config JSON Schema as the MCP resource
 `sarvam://schemas/agent-config`. That schema is not published on
 docs.sarvam.ai, so the field names it uses are not knowable from the docs.
 
-So `reading_agent.yaml` uses the **dashboard's own labels**, not a guessed API
-schema. Nothing in it was invented from an endpoint that may not exist. Apply it
-one of two ways:
+So both YAML files use the **dashboard's own labels**, not a guessed API
+schema. Nothing in either was invented from an endpoint that may not exist.
+Apply them one of two ways:
 
 - **By hand in the dashboard** (the sure route) — follow the checklist below.
 - **Through the MCP server**, by connecting Claude Code to it
   (`claude mcp add --transport http sarvam-voice-agents https://mcp.sarvam.ai/voice-agents`),
   reading `sarvam://schemas/agent-config`, and handing `configure_agent` the
-  contents of `reading_agent.yaml`. That needs an OAuth sign-in through Sarvam
+  contents of each file. That needs an OAuth sign-in through Sarvam
   SSO, which has to be done by you in a browser.
 
 ---
@@ -60,7 +63,7 @@ are landlines and need a `0` or `+91` prefix when dialled.
 **KYC approval is not instant. This is the step that will hold up a test call,
 so start it first.**
 
-### 2. Create the agent
+### 2. Create the reading agent
 
 Dashboard → **Samvaad** (https://indus.sarvam.ai/samvaad) → new agent. Then put
 `reading_agent.yaml` into it:
@@ -125,13 +128,74 @@ Copy `.env.example` to `.env` and fill in these, all from the dashboard:
 | `SARVAM_API_KEY` | Settings → **API Key** |
 | `SARVAM_ORG_ID` | the dashboard URL, or Settings |
 | `SARVAM_WORKSPACE_ID` | the dashboard URL, or Settings |
-| `SARVAM_AGENT_ID` | the agent's **···** menu → **Copy agent ID** |
+| `SARVAM_AGENT_ID` | the reading agent's **···** menu → **Copy agent ID** |
 | `SARVAM_AGENT_VERSION` | the committed version number from step 3 |
+| `SARVAM_CONSENT_AGENT_ID` | the consent agent's **···** menu → **Copy agent ID** (step 6) |
+| `SARVAM_CONSENT_AGENT_VERSION` | the consent agent's committed version |
 | `SARVAM_CONNECTION_ID` | the connection made in step 1, under Deploy → Phone Numbers |
 | `SARVAM_AGENT_PHONE_NUMBER` | the number bought in step 1, in E.164 form |
 
 `.env` is git-ignored and the key is never logged, printed or written into a
 result.
+
+### 6. Create the consent agent too
+
+Nothing may be dialled for a child until their parent has said yes on a call of
+their own, so this second agent is not optional. Same screen as step 2, same
+voice, a new agent - then put `consent_agent.yaml` into it:
+
+- **Greeting** and **Prompt**: the `greeting` and `prompt` blocks, with each
+  variable inserted by pressing `@`.
+- **Variables → Input**: `child_name`, `teacher_name`, `school_name`,
+  `call_time`. These four names are `CONSENT_VARIABLES` in
+  `backend/paathshaam/consent_call.py` and must match exactly.
+- **Variables → Output**: **one** variable, `consent`, as an **Enum** with the
+  values `yes`, `no`, `unclear` and `stop`, and the extraction prompt from the
+  YAML copied in full. This single field is the whole consent rule: Paathshaam
+  reads it from the webhook's `final_agent_variables` and **only** the value
+  `yes` sets a flag. The extraction prompt is deliberately strict - "when in
+  doubt, answer unclear, never guess yes" - because a missed yes costs one more
+  call and a wrong yes calls a child whose parent never agreed.
+- **Conversation settings**: a consent call is an ordinary short conversation,
+  so the reading agent's "stay silent for 90 seconds" settings do **not** apply
+  here. Nudges stay on, eagerness Natural, maximum length 3 minutes.
+- Commit a version, as in step 3, and put its ID and version in `.env`.
+
+Then check it on your own phone first:
+
+```
+cd backend
+python -m paathshaam.consent_call --child 3 --webhook-url "https://something.trycloudflare.com/call-webhook?token=YOURTOKEN"
+```
+
+Answer it, say "haan", and check that the class list then says "said yes". Say
+something vague on a second test call and check that it says "no clear answer"
+and that the child is still on no call list at all: that is the test that
+matters.
+
+#### Three things in the docs that did not line up, for the consent call
+
+1. **There is no "press 1".** PROJECT.md's plan said a parent could "say yes or
+   no, or press 1". `voice-agents/build/run-time` says human handover is
+   enterprise-only today and that productising it more broadly, "along with
+   **DTMF (keypad) input**, is planned". No webhook field and no interactions
+   field reports a keypress. So the consent call is a spoken yes or no, and the
+   plan's "or presses 1" cannot be built yet.
+2. **An agent's answer comes back as an output variable, not as a "structured
+   output".** There is no field called `structured_output`,
+   `post_call_analysis`, `call_summary` or `data_collection` anywhere in the
+   docs. What exists is **output variables** with an extraction prompt, filled
+   in by the LLM *after* the call, which arrive as `final_agent_variables`
+   (instant outbound), `output_agent_variables` and `final_agent_variables`
+   (campaign), and `agent_variables` (the interactions API).
+3. **The webhook's transcript is in English, not the parent's own words.** Both
+   payloads carry `interaction_transcript` as `{role, en_text}` turns, where
+   `en_text` is a translation; the original-language transcript
+   (`original_transcript`) exists only on the Analytics interactions API. So the
+   transcript is used **only** as a fallback for a clear yes, a clear no or a
+   "stop", never to guess at anything finer - and nothing from it is stored.
+   Note too the docs' own warning that the Get-transcript endpoint spells the
+   agent's role `assistant` where the rest of the API spells it `agent`.
 
 ---
 
@@ -164,9 +228,23 @@ What Paathshaam asks for, and why:
 1. **The create-campaign page contradicts itself about the connection.** Its
    field table types each entry of `connection_configs` as `{connection_id,
    agent_phone_number}`; its own worked example on the same page sends
-   `{connection_id, phone_numbers: [...], weight}`. `campaign.py` sends **both**
-   spellings, since the keys are additive. If the first real campaign is
-   rejected, or picks the wrong number, drop whichever half it ignored.
+   `{connection_id, phone_numbers: [...], weight}` - and the `phone_rotation`
+   description on the same page refers to `connection_configs[].phone_numbers`,
+   which is a second vote for the example. `campaign.py` sends **both**
+   spellings, since the keys are additive, and **logs which one the API
+   accepted**:
+
+   ```
+   INFO paathshaam.campaign: campaign camp-1 created with connection_configs
+   shape 'both'. Sarvam accepted connection_configs with BOTH spellings ...
+   ```
+
+   The same line goes into the run's notes, so it is on the approval screen as
+   well as in the log. If the combined body is refused with a 422 - the only
+   error the page documents - each spelling is then tried on its own and the
+   accepted one is named in that line ("Drop agent_phone_number from
+   campaign.py", or "Drop phone_numbers and weight"). So the first real campaign
+   settles it; until then both halves stay.
 2. **A cohort's per-contact variables are `app_variables`, not
    `agent_variables`.** An instant outbound call calls the very same thing
    `agent_variables`. Same five names - `child_name`, `teacher_name`,
@@ -184,8 +262,10 @@ What Paathshaam asks for, and why:
 
 - **A campaign has no documented "start now".** It is created in `scheduled`
   status and starts itself when `start_timestamp` is reached. So approving at
-  7:05 pm for a 7:00 pm run leaves a campaign that has already missed its start.
-  Say a time that is still ahead, or re-plan.
+  7:05 pm for a 7:00 pm run would leave a campaign that has already missed its
+  own start. Paathshaam now refuses to create one: `POST /approve` answers 409
+  with a choice, the run stays a draft, and the teacher's screen offers **start
+  now** or a time she picks. Nothing reaches Sarvam until she answers.
 - **Ten concurrent campaigns per workspace**, counting active and scheduled
   ones. One class per evening is nowhere near that; a stack of abandoned test
   campaigns might be.
@@ -203,9 +283,18 @@ PAATHSHAAM_WEBHOOK_TOKEN=some-long-random-string
 ```
 
 Without the base address the calls still go out, but nothing tells us when they
-finish and every reading stays "still waiting" on the morning list. The token is
-the only check available: the docs document `Sarvam-Signature` **only** for
-stored webhook configs, and state that an inline `url` delivery is not signed.
+finish and every reading stays "still waiting" on the morning list.
+
+**The token is required, not optional.** `/call-webhook` checks every request
+against it - in the query string, or in an `X-Paathshaam-Token` header - and
+while it is unset the endpoint refuses everything with a 503 rather than
+accepting anything; no URL is handed to Sarvam without it either. It is the only
+check available: the docs document `Sarvam-Signature` **only** for stored
+webhook configs, and state that an inline `url` delivery is not signed. Make one
+with `python -c "import secrets; print(secrets.token_urlsafe(24))"`.
+
+A consent call is refused outright when the webhook is not reachable, because the
+parent's answer would be lost and the family would have to be asked again.
 
 ## Then: one test call to your own phone
 
@@ -252,11 +341,20 @@ python -m paathshaam.call_one --recording ../recordings/test_stereo.wav \
 ## Consent
 
 Every call the app places goes through the consent flag in the store, and
-`children_to_call` is the only list a number can be dialled from. But **the
-consent call itself is still not built**: a parent's yes gets into the store
-through `python -m paathshaam.seed` or by hand, not through an automated call
-in their own language.
+`children_to_call` is the only list a number can be dialled from. The consent
+call itself is now built, on its own agent (step 6 above): the teacher presses
+**Ask for consent** on the class list, the parent is called in their own
+language, and **only their explicit yes** sets the flag - through that call's
+own webhook, never through a button, a route or demo mode.
 
-So, until it is: **only call your own phone, or a number whose owner has agreed
-in person.** Seeding a consent flag is not a parent's consent, and the DPDP Act
-2023 asks for the real thing before a child's data is used.
+Two things that still need care:
+
+- **`python -m paathshaam.seed` still writes consent flags** for the demo class,
+  because the screens have to show something before a number is KYC-approved.
+  Seeding a flag is not a parent's consent, so only ever seed your own phones,
+  or numbers whose owners have agreed in person. The DPDP Act 2023 asks for the
+  real thing before a child's data is used.
+- **A stop is never undone by code.** "Stop", said on any call, stops every
+  child on that number for good; putting a family back needs a new consent call
+  and the stop lifted by hand in the database. There is no route and no button
+  for it.
