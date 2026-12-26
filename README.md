@@ -1,0 +1,162 @@
+# Paathshaam
+
+In a government school class of 38 children, most children get to read aloud to their teacher only a few times a year. Paathshaam changes that by calling every child's home at seven in the evening, so each child reads that day's textbook page aloud on an ordinary phone call, and the next morning the teacher sees which children need help and the exact words each of them got stuck on.
+
+Built for the Sarvam AI Year-End Hackathon 2026, in the *Read More Books* track.
+
+---
+
+## The story
+
+Sunita teaches Class 3 at a government school near Pune, and she has 38 children in her class. She knows that some of them cannot really read yet, but listening to one child read takes about five minutes, so she can only do a proper reading check a few times a year. By the time she finds out that Aarav is stuck, months have gone by.
+
+With Paathshaam, Sunita says one sentence after school: *"Class 3B, Hindi, page 32, aaj shaam saat baje."* At seven in the evening, Aarav's mother gets a call on her basic phone. A friendly voice greets her in Marathi, using Sunita's name and the school's name, and asks her to hand the phone to Aarav. He reads page 32 aloud, the voice thanks him, and the call ends.
+
+The next morning Sunita opens one screen and sees that six children need help today, with the slowest reader at the top and the exact words each child got wrong. Aarav stumbled on "vidyarthi" and "baag", so she knows whom to sit with first and which words to practise with him.
+
+---
+
+## Why this matters now
+
+2026-27 is the year by which NIPUN Bharat aims for every child in India to read by Class 3. In ASER 2024, however, only **23.4%** of Class 3 children in government schools could read a Class 2 text, and UDISE+ 2025-26 counts **1,00,843 schools with a single teacher**, where one person has to teach every class.
+
+The tools that exist today still work one child at a time. Wadhwani AI's oral reading assessment has reached 12.5 million students, which is a real achievement, but each child still reads into the teacher's own phone during school hours, so the teacher's time remains the limit. Paathshaam moves the reading to the evening at home, where it costs the teacher nothing, so she can hear every child every day instead of a few children a few times a year. All the numbers are sourced in [STORY.md](STORY.md#sources).
+
+### Why a phone call rather than an app
+
+About 85.5% of Indian households own at least one smartphone (NSO, May 2025), but only about 48% of rural women own any mobile phone at all (Business Standard, May 2025), so the phone at home is often with the father during the day or is a basic phone. An evening call works on whatever phone the family has. Paathshaam never asks a parent or child to own a smartphone, install an app, open a link, use WhatsApp or read anything, because they only have to answer a phone call.
+
+---
+
+## How it works
+
+**1. The teacher says the page.** After school she presses one button and speaks her sentence. Sarvam 105B turns it into a class, a page and a time, and Document AI pulls that page from the official NCERT textbook PDF. She reads the page on screen, sees exactly who will be called and who will not (and why), and presses **Call tonight**.
+
+**2. Every child gets a call and reads.** At the time she chose, a Sarvam Voice Agents campaign calls each family that has agreed. A Bulbul voice greets the parent in their own language, asks them to hand the phone to the child, and then stays quiet while the child reads the page aloud. Sarvam handles the dialling rate and retries busy or unanswered lines.
+
+**3. The teacher gets a short list in the morning.** The child's side of each recording goes to Saaras in verbatim mode with word timestamps, so it captures what the child actually said rather than a corrected version. Every word is lined up against the printed page and marked correct, wrong, skipped or unsure, and the app works out words correct per minute against NIPUN Bharat's Class 3 goal of about 60 words a minute. The recording is deleted as soon as it is scored.
+
+**Setting up a class takes two steps, done once.** The teacher photographs her class register, and Document AI reads each child's name and parent's number, which she can correct by speaking (*"roll 12, number 98765 43210"*). Then each family gets one short consent call in their language, and only a parent's clear spoken yes ever puts a child on a call list.
+
+### The rule the scoring is built around
+
+A child is never marked wrong on a word the app might have misheard. Phone audio is only 8 kHz and children's voices are hard to transcribe, so a word that is a near miss, a word only one letter away from the printed word, and any word spoken while the call's audio was not clearly above its own background noise are all marked **unsure**. Unsure words appear in grey for the teacher and are left out of the accuracy count entirely, so they neither help nor hurt the child. [METHODOLOGY.md](METHODOLOGY.md) explains the scoring in full.
+
+---
+
+## Languages
+
+Paathshaam works in **10 Indian languages**: Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi and Odia. The call greets the family in their own language, Saaras transcribes the child's reading in the language of the textbook, and Mayura transliteration puts the transcript and the printed page into the same script before they are compared, so a word is never marked wrong only because it came back in a different script. Testing so far has used Hindi textbook passages, and the other languages use the same pipeline.
+
+---
+
+## How Sarvam is used
+
+Paathshaam is built on six Sarvam products, and each one does a job that the app could not do without it.
+
+| Product | What it does in Paathshaam | Where it is called |
+|---|---|---|
+| **Voice Agents** (instant outbound) | Places one reading call and scores it end to end | [`voice_agent.py`](backend/paathshaam/voice_agent.py), [`call_one.py`](backend/paathshaam/call_one.py) |
+| **Voice Agents** (campaigns and cohorts) | Calls a whole class in one evening, with Sarvam managing the dialling rate and retries | [`campaign.py`](backend/paathshaam/campaign.py), [`calls.py`](backend/paathshaam/calls.py) |
+| **Voice Agents** (consent calls) | Makes one short call per family, where only an explicit spoken yes adds a child to the list | [`consent_call.py`](backend/paathshaam/consent_call.py), [`consent.py`](backend/paathshaam/consent.py) |
+| **Voice Agents** (call recordings) | Fetches the stereo recording with the caller on a separate channel, so only the child's side is scored | [`voice_agent.py`](backend/paathshaam/voice_agent.py), [`audio.py`](backend/paathshaam/audio.py) |
+| **Saaras** (batch, verbatim, word timestamps) | Writes down the child's reading exactly as spoken, with a time on every word | [`transcribe_batch.py`](backend/paathshaam/transcribe_batch.py), [`transcribe.py`](backend/paathshaam/transcribe.py) |
+| **Saaras** (synchronous) | Hears the teacher's own sentence and her spoken corrections to the register | [`understand.py`](backend/paathshaam/understand.py), [`register_fix.py`](backend/paathshaam/register_fix.py) |
+| **Bulbul V4** | Gives every call a friendly voice in the family's language (set on the agent in the dashboard) | [`agent/reading_agent.yaml`](agent/reading_agent.yaml), [`agent/consent_agent.yaml`](agent/consent_agent.yaml) |
+| **Document AI** (Parse) | Reads tonight's page out of the official textbook PDF | [`doc_ai.py`](backend/paathshaam/doc_ai.py), [`passage.py`](backend/paathshaam/passage.py), [`passage_clean.py`](backend/paathshaam/passage_clean.py) |
+| **Document AI** (Extract) | Reads children's names and parents' numbers from a photo of the class register | [`register.py`](backend/paathshaam/register.py) |
+| **Mayura** (transliteration) | Puts the transcript and the printed page into one script before comparing them | [`normalize.py`](backend/paathshaam/normalize.py) |
+| **Sarvam 105B** | Turns *"Class 3B, page 32"* into a class and page, and *"roll 12, number 98765 43210"* into a corrected register row | [`understand.py`](backend/paathshaam/understand.py), [`register_fix.py`](backend/paathshaam/register_fix.py) |
+
+---
+
+## What is real and what is simulated
+
+This section describes the project honestly as of this commit.
+
+### Built and running against the live Sarvam APIs
+
+- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, covered by 538 unit tests that need no key.
+- **Tonight's page:** Sarvam 105B reading the teacher's sentence, Document AI Parse on the real NCERT PDF, and cleanup that removes headers, page furniture and exercises from the page.
+- **The register photo:** Document AI Extract with its per-field confidence, checks on each row, spoken corrections, and a save that creates every child with no consent.
+- **Placing calls:** instant outbound calls and campaigns are both built against the live APIs, along with downloading and scoring each recording when the webhook arrives.
+
+### Simulated or not yet proven
+
+| What | Why |
+|---|---|
+| **A family's phone ringing in the demo** | A Sarvam phone number needs KYC approval, which is not instant. Demo mode runs the whole flow without one, but it cannot show a real phone ringing. |
+| **Accuracy on real children's voices** | The engine is tested on hand-made transcripts and synthetic phone audio, but it has not yet been measured on real Class 3 children reading over an 8 kHz line. This is the project's biggest open question. |
+| **Document AI on a real Devanagari textbook page** | Parse is tested against the block shapes in Sarvam's docs, but how well it reads a printed Rimjhim page still needs checking with a key. |
+| **Extract on a Devanagari register** | The sample register is in Latin letters because the image generator here cannot shape Devanagari, so the Devanagari case still needs a manual test. |
+| **How reliably consent is understood** | Only an explicit spoken yes sets the flag, and the fallback is unit tested on Sarvam's documented payloads, but how well a real parent's "हो, चालेल" is caught has not been tested yet. |
+
+### Gaps found in Sarvam's docs, and how the design changed
+
+These came from reading the docs carefully while building, and each one changed the design.
+
+1. **Saaras returns no per-word confidence.** The response gives only `text`, `start` and `end` per word, and `language_probability` refers to the detected language rather than the transcript. The engine therefore decides "unsure" from three signals it measures itself: a near miss, a one-letter difference, and the word's audio compared with the call's own noise floor. Document AI Extract does return a confidence per field, and `register.py` uses it.
+2. **There is no keypad input yet.** The docs say DTMF input is planned, and no webhook or interactions field reports a keypress, so the consent call asks for a spoken yes or no instead of "press 1".
+3. **The webhook transcript is in English.** The `interaction_transcript` arrives as `{role, en_text}` turns, and the original-language transcript is only on the Analytics interactions API. The app therefore uses the transcript only as a fallback for a clear yes, no or "stop", and stores nothing from it.
+4. **An inline webhook URL is not signed.** Sarvam signs stored webhook configs but not inline URLs, so `/call-webhook` checks a secret token of its own on every request, and refuses everything when no token is configured.
+5. **A campaign cannot be started immediately.** A campaign starts itself at its `start_timestamp`, so if the teacher approves a 7 pm run at 7:05, the app asks her to choose a new time instead of creating a campaign that has already missed its start.
+6. **Synchronous Saaras takes 30 seconds of audio per request.** A child reading a page takes a minute or more, so readings go to the Batch API, which keeps one continuous timeline of word timestamps.
+7. **Parse has no page-range option** and is billed per page, so the app cuts out the one page the teacher asked for and uploads only that page.
+8. **Saaras accepts at most 50 keyterms**, while a textbook page has more distinct words than that, so `choose_keyterms` uses the 50 slots on the longest and least common words and notes it in the report.
+
+---
+
+## Children's privacy
+
+Paathshaam records children reading, so every rule below is enforced in code and covered by tests.
+
+- **Consent comes first, from the parent's own voice.** A child is called only after their parent said yes on a consent call. The consent flag is set in exactly one place, from that call's webhook, and no route, button or demo mode can set it. Every number the app dials passes a consent filter in both SQL and Python, in line with India's DPDP Act 2023, which requires a parent's consent before a child's data is processed.
+- **"Stop" is permanent.** If anyone says stop on any call, every child on that number is removed for good, and coming back requires a new consent call rather than a button.
+- **Recordings are deleted after scoring.** The app downloads the recording, keeps only the child's channel, scores it and deletes every copy, even when scoring fails.
+- **No audio or transcript is ever stored.** The database keeps only the page's words, the result for each word, what was heard in its place and the reading speed. A consent call stores only its decision and one line about how it was made.
+- **The register photo is deleted as soon as it is read**, even if Document AI fails.
+- **Sarvam's own retention should be set to 1 day.** Sarvam keeps its own copy of each recording indefinitely until a data policy is set, and Voice Agents does not support zero retention, so the setup guide sets it to 1 day under Settings, Workspace, Data policy.
+- **Parents' numbers are masked** to their last four digits on every screen except the one where the teacher checks the register against the paper.
+- **Scores are a daily practice check, not an exam**, because the app cannot verify that the child, and not a sibling, is the one reading.
+
+---
+
+## Run it locally
+
+```bash
+python -m pip install -r backend/requirements.txt
+cp .env.example .env            # on Windows: copy .env.example .env
+# add your key from https://dashboard.sarvam.ai to .env as SARVAM_API_KEY
+
+cd backend
+python -m paathshaam.seed       # creates the demo class, Class 3B
+python -m pytest                # 538 tests, no key or network needed
+uvicorn paathshaam.api:app --reload --port 8000
+```
+
+Then open <http://127.0.0.1:8000>.
+
+### Demo mode
+
+Setting `PAATHSHAAM_DEMO=1` in `.env` runs the full flow without placing any phone calls. The consent filter, approval screen, database, screens and scoring engine are all the same as in a real run, and only the phone call is replaced. If you put a recording of a child reading at `recordings/demo/aarav.wav`, it is scored by the real pipeline with real Saaras transcription. Without a recording, a stand-in reading is generated from the page so the screens have something to show, and it is labelled `simulated` everywhere it appears. Demo mode never asks parents for consent, because a simulated yes is not consent.
+
+### Running it for real
+
+Real calls also need an agent created in the Sarvam dashboard, a phone number approved through KYC, and a public tunnel so Sarvam can send finished calls back to the app. [`agent/README.md`](agent/README.md) walks through every dashboard step, and [`backend/README.md`](backend/README.md) is the full developer guide, with a command-line tool for each part of the loop.
+
+---
+
+## Other documents
+
+| File | What it covers |
+|---|---|
+| [PROJECT.md](PROJECT.md) | What is being built, the core loop, the build order and what is left for later |
+| [STORY.md](STORY.md) | Sunita's story and every sourced number with its link |
+| [METHODOLOGY.md](METHODOLOGY.md) | How a reading is scored word by word, and why "unsure" exists |
+| [backend/README.md](backend/README.md) | The developer guide, covering every module, command-line tool and flag |
+| [agent/README.md](agent/README.md) | The Sarvam dashboard steps and the doc gaps found while building |
+| [frontend/README.md](frontend/README.md) | The teacher's screens |
+| [textbooks/README.md](textbooks/README.md) | How to add the real NCERT PDFs |
+| [samples/README.md](samples/README.md) | The sample passages and the made-up class register |
+
+The NCERT and state-board textbook PDFs are not ours to redistribute, so they are not in this repository. No real child's name, number or voice is in it either, because the sample register, the sample passages and the demo class are all made up.
