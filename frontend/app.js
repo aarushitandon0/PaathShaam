@@ -151,3 +151,46 @@ function renderScoredPassage(words) {
   });
   return passage;
 }
+
+/** Record one short clip from the microphone and hand it to `onBlob`.
+ *
+ * The same two presses as the first screen's microphone: press to start, press
+ * again to stop. The audio never leaves the browser except to the route the
+ * caller names, which deletes it as soon as Saaras has written it down. */
+function recordOnce(button, stateElement, { onBlob, idle, stop, listening }) {
+  let recorder = null;
+  let chunks = [];
+  const say = (text) => { if (stateElement) { stateElement.textContent = text; } };
+
+  button.addEventListener('click', async () => {
+    if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      showError('This browser cannot record', 'Type the correction instead.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recorder = new MediaRecorder(stream);
+      chunks = [];
+      recorder.ondataavailable = (event) => chunks.push(event.data);
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        button.setAttribute('aria-pressed', 'false');
+        button.textContent = idle;
+        say('Writing down what you said…');
+        try {
+          await onBlob(new Blob(chunks, { type: 'audio/webm' }));
+        } finally {
+          say('');
+        }
+      };
+      recorder.start();
+      button.setAttribute('aria-pressed', 'true');
+      button.textContent = stop;
+      say(listening);
+      hideError();
+    } catch (err) {
+      showError('The microphone could not be opened', err);
+    }
+  });
+}

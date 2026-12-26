@@ -54,6 +54,7 @@ from .campaign import (
 from .config import ScoringConfig
 from .consent import asked_to_stop
 from .models import ReadingReport
+from .normalize import call_language_name
 from .store import (
     Child,
     Run,
@@ -277,10 +278,10 @@ def _language_override(language_code: str) -> dict[str, str] | None:
     """A family's own language, as the name the agent's config uses.
 
     The docs' ``app_overrides.initial_language_name`` takes a language name,
-    such as "Hindi", not a BCP-47 code.
+    such as "Hindi", not a BCP-47 code.  The ten Indian languages plus English
+    Paathshaam can run in are in :data:`paathshaam.normalize.CALL_LANGUAGE_NAMES`.
     """
-    names = {"hi-IN": "Hindi", "mr-IN": "Marathi", "en-IN": "English"}
-    name = names.get(language_code)
+    name = call_language_name(language_code)
     return {"initial_language_name": name} if name else None
 
 

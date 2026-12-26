@@ -49,6 +49,7 @@ from typing import Any
 
 from .consent import ConsentAnswer, read_consent_answer
 from .config import ScoringConfig, load_env
+from .normalize import call_language_name
 from .store import (
     Child,
     SchoolClass,
@@ -160,10 +161,11 @@ def consent_variables(
 def language_name(language_code: str) -> str | None:
     """The language name ``app_overrides.initial_language_name`` wants.
 
-    The override takes a name such as "Hindi", not a BCP-47 code.
+    The override takes a name such as "Hindi", not a BCP-47 code.  The ten
+    Indian languages plus English Paathshaam can run in are in
+    :data:`paathshaam.normalize.CALL_LANGUAGE_NAMES`.
     """
-    names = {"hi-IN": "Hindi", "mr-IN": "Marathi", "en-IN": "English"}
-    return names.get(language_code)
+    return call_language_name(language_code)
 
 
 def request_consent(

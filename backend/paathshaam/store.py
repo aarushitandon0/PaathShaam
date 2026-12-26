@@ -1,6 +1,6 @@
 """The small SQLite store behind the teacher's page.
 
-Six tables, and one rule that matters more than the rest of them:
+Eight tables, and one rule that matters more than the rest of them:
 
     Only a child whose ``consent`` flag is true and who has not been stopped is
     ever returned by :func:`children_to_call`.
@@ -13,8 +13,11 @@ number stays stopped even if consent is set again.
 What is kept, and what is not:
 
 * kept - a class, a child's name, the parent's number, the language, the consent
-  flag and what each consent call decided, tonight's page, and each reading's
-  scores and word results.
+  flag and what each consent call decided, tonight's page, each reading's scores
+  and word results, and a photographed register page's rows for as long as it
+  takes the teacher to check and save them.
+* never kept - the register photo itself.  It is deleted as soon as Document AI
+  Extract has read it, and no row in ``register_rows`` points back to an image.
 * never kept - a recording, any audio, or anything either side said on a call.
   A consent call stores its decision and one line about how it was decided,
   never the conversation.  A reading's recording is deleted as soon as it is
@@ -156,11 +159,52 @@ CREATE TABLE IF NOT EXISTS word_results (
     reason       TEXT NOT NULL DEFAULT ''
 );
 
+-- One photographed register page, read by Document AI Extract and waiting for
+-- the teacher to check it.  Nothing here has reached `children` yet, so
+-- nothing here can be dialled by any code path: `children_to_call` only ever
+-- looks at `children`, and a row saved from here starts with consent 0.
+--
+-- The photo itself is never stored, here or anywhere: it is deleted the moment
+-- Extract has read it.  What is kept is the same four fields the register
+-- already holds on paper, for as long as it takes her to press Save.
+CREATE TABLE IF NOT EXISTS register_uploads (
+    id         INTEGER PRIMARY KEY,
+    class_id   INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    -- 'draft' until she saves it, then 'saved'; 'discarded' if she throws it away.
+    status     TEXT NOT NULL DEFAULT 'draft',
+    filename   TEXT NOT NULL DEFAULT '',
+    notes_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    saved_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS register_rows (
+    id              INTEGER PRIMARY KEY,
+    upload_id       INTEGER NOT NULL REFERENCES register_uploads(id) ON DELETE CASCADE,
+    row_index       INTEGER NOT NULL,
+    roll_number     INTEGER,
+    child_name      TEXT NOT NULL DEFAULT '',
+    parent_name     TEXT NOT NULL DEFAULT '',
+    -- '+91XXXXXXXXXX' once it checks out, empty while it does not.
+    parent_phone    TEXT NOT NULL DEFAULT '',
+    -- What Extract actually read, so she can see what needs correcting.
+    phone_as_read   TEXT NOT NULL DEFAULT '',
+    name_confidence  REAL,
+    phone_confidence REAL,
+    problems_json   TEXT NOT NULL DEFAULT '[]',
+    edited          INTEGER NOT NULL DEFAULT 0,
+    -- Set to the child's id once this row has been saved into `children`.
+    child_id        INTEGER,
+    UNIQUE (upload_id, row_index)
+);
+
 CREATE INDEX IF NOT EXISTS idx_children_class ON children(class_id);
 CREATE INDEX IF NOT EXISTS idx_consent_child ON consent_calls(child_id);
 CREATE INDEX IF NOT EXISTS idx_consent_attempt ON consent_calls(attempt_id);
 CREATE INDEX IF NOT EXISTS idx_readings_run ON readings(run_id);
 CREATE INDEX IF NOT EXISTS idx_words_reading ON word_results(reading_id, word_index);
+CREATE INDEX IF NOT EXISTS idx_register_rows ON register_rows(upload_id, row_index);
+CREATE INDEX IF NOT EXISTS idx_register_uploads_class ON register_uploads(class_id);
 """
 
 
@@ -354,7 +398,13 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
     target = Path(path) if path is not None else db_path()
     if str(target) != ":memory:":
         target.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(str(target))
+    # check_same_thread=False, because FastAPI runs a sync dependency like
+    # ``api.get_db`` in a worker thread and then hands what it yielded to an
+    # ``async def`` route running on the event loop - two different threads for
+    # one connection, which sqlite3 otherwise refuses outright.  It is safe
+    # here: every request opens and closes its own connection, so no two
+    # threads ever hold the same one at the same time.
+    connection = sqlite3.connect(str(target), check_same_thread=False)
     connection.row_factory = sqlite3.Row
     connection.executescript(SCHEMA)
     connection.commit()
@@ -1147,3 +1197,324 @@ def reading_for_child(
         """,
         (run_id, child_id),
     ).fetchone()
+
+
+# ---------------------------------------------------------------------------
+# The photographed register, between Document AI reading it and the teacher
+# saving it.
+# ---------------------------------------------------------------------------
+
+#: A register page read but not yet checked and saved.
+REGISTER_DRAFT = "draft"
+#: She pressed Save and the rows became children.
+REGISTER_SAVED = "saved"
+#: She threw the reading away without saving any of it.
+REGISTER_DISCARDED = "discarded"
+
+
+def register_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    """One draft row as the teacher's screen sees it: never the full number."""
+    return {
+        "row_index": row["row_index"],
+        "roll_number": row["roll_number"],
+        "child_name": row["child_name"],
+        "parent_name": row["parent_name"],
+        "parent_phone_masked": mask_phone(
+            row["parent_phone"] or row["phone_as_read"]
+        ),
+        "phone_as_read": row["phone_as_read"],
+        "name_confidence": row["name_confidence"],
+        "phone_confidence": row["phone_confidence"],
+        "problems": json.loads(row["problems_json"] or "[]"),
+        "ready": not json.loads(row["problems_json"] or "[]"),
+        "edited": bool(row["edited"]),
+        "child_id": row["child_id"],
+    }
+
+
+def add_register_upload(
+    connection: sqlite3.Connection,
+    *,
+    class_id: int,
+    filename: str,
+    rows: list[Any],
+    notes: list[str] | None = None,
+) -> int:
+    """Save a freshly read register page as a **draft**, and return its id.
+
+    ``rows`` are :class:`paathshaam.register.RegisterRow` objects.  Nothing here
+    reaches ``children``: :func:`save_register_upload` is the only thing that
+    does, and it is the only thing the teacher's Save button calls.
+    """
+    cursor = connection.execute(
+        """
+        INSERT INTO register_uploads
+            (class_id, status, filename, notes_json, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        RETURNING id
+        """,
+        (class_id, REGISTER_DRAFT, filename, json.dumps(notes or []), _now()),
+    )
+    upload_id = int(cursor.fetchone()[0])
+    connection.executemany(
+        """
+        INSERT INTO register_rows
+            (upload_id, row_index, roll_number, child_name, parent_name,
+             parent_phone, phone_as_read, name_confidence, phone_confidence,
+             problems_json, edited)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+        """,
+        [
+            (
+                upload_id,
+                row.row_index,
+                row.roll_number,
+                row.child_name,
+                row.parent_name,
+                row.parent_phone,
+                row.phone_as_read,
+                row.name_confidence,
+                row.phone_confidence,
+                json.dumps(row.problems, ensure_ascii=False),
+            )
+            for row in rows
+        ],
+    )
+    connection.commit()
+    return upload_id
+
+
+def get_register_upload(connection: sqlite3.Connection, upload_id: int) -> sqlite3.Row:
+    """One register upload, or a refusal naming the id that is not there."""
+    row = connection.execute(
+        "SELECT * FROM register_uploads WHERE id = ?", (upload_id,)
+    ).fetchone()
+    if row is None:
+        raise StoreError(f"there is no register upload {upload_id}")
+    return row
+
+
+def latest_register_upload(
+    connection: sqlite3.Connection, class_id: int
+) -> sqlite3.Row | None:
+    """The newest draft for this class, so a reload finds her work again."""
+    return connection.execute(
+        """
+        SELECT * FROM register_uploads
+        WHERE class_id = ? AND status = ?
+        ORDER BY id DESC LIMIT 1
+        """,
+        (class_id, REGISTER_DRAFT),
+    ).fetchone()
+
+
+def register_rows(connection: sqlite3.Connection, upload_id: int) -> list[sqlite3.Row]:
+    """Every row of a read register page, in the order it is printed."""
+    return connection.execute(
+        "SELECT * FROM register_rows WHERE upload_id = ? ORDER BY row_index",
+        (upload_id,),
+    ).fetchall()
+
+
+def register_upload_detail(
+    connection: sqlite3.Connection, upload_id: int
+) -> dict[str, Any]:
+    """One register upload and its rows, as the screen shows them."""
+    upload = get_register_upload(connection, upload_id)
+    rows = [register_row_to_dict(r) for r in register_rows(connection, upload_id)]
+    return {
+        "upload_id": upload["id"],
+        "class_id": upload["class_id"],
+        "status": upload["status"],
+        "created_at": upload["created_at"],
+        "saved_at": upload["saved_at"],
+        "notes": json.loads(upload["notes_json"] or "[]"),
+        "rows": rows,
+        "counts": {
+            "rows": len(rows),
+            "ready": sum(1 for r in rows if r["ready"]),
+            "needs_fixing": sum(1 for r in rows if not r["ready"]),
+        },
+        # The photo is never kept: it is deleted as soon as Extract has read it.
+        "photo_kept": False,
+    }
+
+
+def find_register_row(
+    connection: sqlite3.Connection,
+    upload_id: int,
+    *,
+    roll_number: int | None = None,
+    row_index: int | None = None,
+) -> sqlite3.Row:
+    """The one row she means, by roll number or by position on the page.
+
+    A roll number printed on two rows is a refusal rather than a guess: she is
+    about to change a child's phone number, and the wrong row would send an
+    evening call to the wrong family.
+    """
+    if row_index is not None:
+        row = connection.execute(
+            "SELECT * FROM register_rows WHERE upload_id = ? AND row_index = ?",
+            (upload_id, row_index),
+        ).fetchone()
+        if row is None:
+            raise StoreError(f"this register page has no row {row_index + 1}")
+        return row
+
+    if roll_number is None:
+        raise StoreError("say which row: a roll number or a row number")
+
+    matches = connection.execute(
+        "SELECT * FROM register_rows WHERE upload_id = ? AND roll_number = ?",
+        (upload_id, roll_number),
+    ).fetchall()
+    if not matches:
+        raise StoreError(f"no row on this register page has roll number {roll_number}")
+    if len(matches) > 1:
+        raise StoreError(
+            f"roll number {roll_number} is on {len(matches)} rows of this page, "
+            f"so I cannot tell which one you mean"
+        )
+    return matches[0]
+
+
+def update_register_row(
+    connection: sqlite3.Connection,
+    upload_id: int,
+    row_index: int,
+    changes: dict[str, Any],
+    problems: list[str],
+) -> sqlite3.Row:
+    """Write one corrected row back into the draft, and return it.
+
+    ``problems`` comes from :func:`paathshaam.register.check_row`, so a row the
+    teacher has fixed stops being marked and a fix that does not help stays
+    marked.
+    """
+    upload = get_register_upload(connection, upload_id)
+    if upload["status"] != REGISTER_DRAFT:
+        raise StoreError(
+            f"register upload {upload_id} is {upload['status']}, not a draft, "
+            f"so its rows cannot be changed"
+        )
+    if not changes:
+        raise StoreError("nothing was asked to be changed on this row")
+    allowed = {
+        "roll_number",
+        "child_name",
+        "parent_name",
+        "parent_phone",
+        "phone_as_read",
+        "name_confidence",
+        "phone_confidence",
+    }
+    unknown = set(changes) - allowed
+    if unknown:
+        raise StoreError(f"a register row has no field {sorted(unknown)[0]!r}")
+
+    assignments = ", ".join(f"{name} = ?" for name in changes)
+    connection.execute(
+        f"""
+        UPDATE register_rows
+        SET {assignments}, problems_json = ?, edited = 1
+        WHERE upload_id = ? AND row_index = ?
+        """,
+        (
+            *changes.values(),
+            json.dumps(problems, ensure_ascii=False),
+            upload_id,
+            row_index,
+        ),
+    )
+    connection.commit()
+    return find_register_row(connection, upload_id, row_index=row_index)
+
+
+def discard_register_upload(connection: sqlite3.Connection, upload_id: int) -> None:
+    """She threw the reading away. The rows go with it."""
+    upload = get_register_upload(connection, upload_id)
+    if upload["status"] == REGISTER_SAVED:
+        raise StoreError(
+            f"register upload {upload_id} has already been saved, so it cannot "
+            f"be thrown away: take the children off the class list instead"
+        )
+    connection.execute("DELETE FROM register_rows WHERE upload_id = ?", (upload_id,))
+    connection.execute(
+        "UPDATE register_uploads SET status = ? WHERE id = ?",
+        (REGISTER_DISCARDED, upload_id),
+    )
+    connection.commit()
+
+
+def save_register_upload(
+    connection: sqlite3.Connection,
+    upload_id: int,
+    *,
+    skip_unfixed: bool = False,
+) -> dict[str, Any]:
+    """Turn the checked rows into children, **with no consent**.
+
+    Every child added here starts with ``consent = 0``, so not one of them can
+    be dialled until their own parent says yes on a consent call.  That is not a
+    convention kept by hand: :func:`children_to_call` filters on the flag, and
+    the flag is only ever set by :func:`record_consent_answer` from a parent's
+    own answer on a call.
+
+    A row that still has a problem is refused rather than saved, unless
+    ``skip_unfixed`` says to save the good rows and leave the rest in the draft.
+    """
+    upload = get_register_upload(connection, upload_id)
+    if upload["status"] != REGISTER_DRAFT:
+        raise StoreError(f"register upload {upload_id} is already {upload['status']}")
+    school_class = get_class(connection, upload["class_id"])
+    rows = register_rows(connection, upload_id)
+
+    unfixed = [r for r in rows if json.loads(r["problems_json"] or "[]")]
+    if unfixed and not skip_unfixed:
+        raise StoreError(
+            f"{len(unfixed)} row{'' if len(unfixed) == 1 else 's'} still "
+            f"need fixing before this register page can be saved"
+        )
+
+    added: list[dict[str, Any]] = []
+    for row in rows:
+        if json.loads(row["problems_json"] or "[]"):
+            continue
+        child_id = add_child(
+            connection,
+            class_id=school_class.id,
+            name=row["child_name"],
+            parent_phone=row["parent_phone"],
+            language_code=school_class.language_code,
+            consent=False,
+            consent_note="added from the class register photo; not yet asked",
+        )
+        connection.execute(
+            "UPDATE register_rows SET child_id = ? WHERE id = ?",
+            (child_id, row["id"]),
+        )
+        added.append(
+            {
+                "child_id": child_id,
+                "name": row["child_name"],
+                "roll_number": row["roll_number"],
+                "parent_phone_masked": mask_phone(row["parent_phone"]),
+            }
+        )
+
+    # The draft is only finished when nothing is left in it to fix.
+    if not unfixed:
+        connection.execute(
+            "UPDATE register_uploads SET status = ?, saved_at = ? WHERE id = ?",
+            (REGISTER_SAVED, _now(), upload_id),
+        )
+    connection.commit()
+    return {
+        "saved": added,
+        "left_to_fix": [register_row_to_dict(r) for r in unfixed],
+        "consent": (
+            "every child was added with no consent, so none of them can be "
+            "called until their parent says yes on a consent call"
+        ),
+    }

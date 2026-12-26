@@ -41,6 +41,81 @@
   <h2 id="heading">The class list</h2>
   <p class="lede" id="summary"></p>
 
+  <div class="banner good" id="register-done" hidden>
+    <span aria-hidden="true">✓</span>
+    <div>
+      <strong id="register-done-title">Saved</strong>
+      <p id="register-done-body"></p>
+    </div>
+  </div>
+
+  <section class="card" id="register-card">
+    <header>
+      <h3>The class register</h3>
+      <span class="muted" id="register-summary"></span>
+    </header>
+    <p class="muted">
+      Photograph one page of your register. Document AI reads each row, and
+      <strong>the photo is deleted as soon as it has been read</strong>. Nothing
+      is saved until you have checked the rows, and every child saved here
+      starts with <strong>no consent</strong>, so none of them can be called
+      until their own parent says yes.
+    </p>
+
+    <div class="row" style="margin-top: 16px">
+      <label class="filebutton">
+        <input type="file" id="register-photo" accept="image/*,.pdf" capture="environment">
+        <span>Photograph the register page</span>
+      </label>
+      <span class="muted" id="register-state"></span>
+    </div>
+
+    <div id="register-draft" hidden>
+      <div class="scroll-x">
+        <table class="runs register">
+          <thead>
+            <tr>
+              <th>Roll</th><th>Child</th><th>Parent</th>
+              <th>Number as read</th><th>Needs a fix</th>
+            </tr>
+          </thead>
+          <tbody id="register-rows"></tbody>
+        </table>
+      </div>
+
+      <div class="card sunk" style="margin-top: 18px">
+        <p class="muted" style="margin-top:0">
+          Fix a row by saying it, for example
+          <em>“roll 12, number 98765 43210”</em>. Nothing changes until
+          you have read the change back and pressed Confirm.
+        </p>
+        <div class="row">
+          <button type="button" class="mic" id="register-mic" aria-pressed="false">
+            Say a correction
+          </button>
+          <span class="muted" id="register-mic-state"></span>
+        </div>
+        <div class="banner" id="register-proposal" hidden>
+          <span aria-hidden="true">?</span>
+          <div>
+            <strong id="register-proposal-line"></strong>
+            <p class="muted" id="register-proposal-heard"></p>
+            <div class="row" style="margin-top:10px">
+              <button type="button" class="primary" id="register-confirm">Yes, change it</button>
+              <button type="button" id="register-cancel">No, leave it</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top: 18px">
+        <button class="primary big" id="register-save">Save the class list</button>
+        <button id="register-discard">Throw this reading away</button>
+        <span class="muted" id="register-save-note"></span>
+      </div>
+    </div>
+  </section>
+
   <section class="card">
     <header>
       <h3>Consent</h3>
@@ -132,6 +207,178 @@ async function ask(url, button) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* The register photo: read it, check it, fix it by voice, then save it. */
+/* ------------------------------------------------------------------ */
+
+let draft = null;          // the register page she is checking, if any
+let proposal = null;       // the correction she has not confirmed yet
+
+const registerState = document.getElementById('register-state');
+const registerDraft = document.getElementById('register-draft');
+const registerProposal = document.getElementById('register-proposal');
+
+/** One row of the read register, with anything wrong with it spelled out. */
+function registerRow(row) {
+  const tr = document.createElement('tr');
+  const cells = [
+    row.roll_number === null ? '\u2014' : String(row.roll_number),
+    row.child_name || '\u2014',
+    row.parent_name || '\u2014',
+    // The one screen that shows a number in full: she is comparing it with
+    // the paper register in front of her.
+    row.phone_as_read || '\u2014',
+  ];
+  cells.forEach((text) => {
+    const td = document.createElement('td');
+    td.textContent = text;
+    tr.appendChild(td);
+  });
+
+  const problems = document.createElement('td');
+  if (row.ready) {
+    const ok = document.createElement('span');
+    ok.className = 'pill';
+    ok.textContent = row.edited ? 'fixed' : 'looks right';
+    problems.appendChild(ok);
+  } else {
+    tr.className = 'needs-fix';
+    row.problems.forEach((text) => {
+      const why = document.createElement('span');
+      why.className = 'why';
+      why.textContent = text;
+      problems.appendChild(why);
+    });
+  }
+  tr.appendChild(problems);
+  return tr;
+}
+
+/** Draw whatever the draft currently says. */
+function showDraft(data) {
+  draft = data && data.upload_id ? data : null;
+  registerDraft.hidden = !draft;
+  if (!draft) {
+    document.getElementById('register-summary').textContent = '';
+    return;
+  }
+
+  const body = document.getElementById('register-rows');
+  body.innerHTML = '';
+  draft.rows.forEach((row) => body.appendChild(registerRow(row)));
+
+  const counts = draft.counts;
+  document.getElementById('register-summary').textContent =
+    `${counts.rows} rows read, ${counts.needs_fixing} still to fix`;
+
+  const save = document.getElementById('register-save');
+  save.disabled = counts.ready === 0;
+  save.textContent = counts.needs_fixing
+    ? `Save the ${counts.ready} rows that are ready`
+    : `Save all ${counts.ready} children`;
+  document.getElementById('register-save-note').textContent = counts.needs_fixing
+    ? 'The rows still marked stay here for you to fix.'
+    : 'They are saved with no consent, so nobody is called yet.';
+}
+
+/** She chose a photo. Read it, then show the rows. Nothing is saved. */
+document.getElementById('register-photo').addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) { return; }
+  hideError();
+  registerState.textContent = 'Document AI is reading the page…';
+  const body = new FormData();
+  body.append('photo', file, file.name);
+  try {
+    showDraft(await postForm(`/api/classes/${classId}/register`, body));
+    registerState.textContent = 'The photo has been deleted.';
+  } catch (err) {
+    showError('That page could not be read', err);
+    registerState.textContent = '';
+  } finally {
+    event.target.value = '';
+  }
+});
+
+/** Show a correction she has not agreed to yet. */
+function showProposal(result) {
+  proposal = result;
+  document.getElementById('register-proposal-line').textContent = result.sentence;
+  document.getElementById('register-proposal-heard').textContent =
+    result.heard ? `I heard: \u201c${result.heard}\u201d` : '';
+  registerProposal.hidden = false;
+}
+
+function hideProposal() {
+  proposal = null;
+  registerProposal.hidden = true;
+}
+
+recordOnce(
+  document.getElementById('register-mic'),
+  document.getElementById('register-mic-state'),
+  {
+    idle: 'Say a correction',
+    stop: 'Stop and read it back',
+    listening: 'Listening…',
+    onBlob: async (blob) => {
+      if (!draft) { return; }
+      const body = new FormData();
+      body.append('audio', blob, 'fix.webm');
+      try {
+        showProposal(await postForm(`/api/register/${draft.upload_id}/fix/voice`, body));
+      } catch (err) {
+        showError('That correction was not clear', err);
+      }
+    },
+  }
+);
+
+document.getElementById('register-confirm').addEventListener('click', async () => {
+  if (!proposal || !draft) { return; }
+  const token = proposal.token;
+  hideProposal();
+  try {
+    await postJSON(`/api/register/${draft.upload_id}/fix/confirm`, { token });
+    showDraft(await getJSON(`/api/register/${draft.upload_id}`));
+  } catch (err) {
+    showError('That correction was not made', err);
+  }
+});
+
+document.getElementById('register-cancel').addEventListener('click', hideProposal);
+
+document.getElementById('register-save').addEventListener('click', async () => {
+  if (!draft) { return; }
+  hideError();
+  const needsFixing = draft.counts.needs_fixing;
+  try {
+    const result = await postJSON(`/api/register/${draft.upload_id}/save`,
+      { skip_unfixed: needsFixing > 0 });
+    document.getElementById('register-done-title').textContent =
+      `${result.saved.length} children added to the class`;
+    document.getElementById('register-done-body').textContent = result.consent;
+    document.getElementById('register-done').hidden = false;
+    showDraft(result.status === 'saved' ? null : result);
+    await load();
+  } catch (err) {
+    showError('Nothing was saved', err);
+  }
+});
+
+document.getElementById('register-discard').addEventListener('click', async () => {
+  if (!draft) { return; }
+  const url = `/api/register/${draft.upload_id}`;
+  try {
+    await fetch(url, { method: 'DELETE' });
+    hideProposal();
+    showDraft(null);
+    registerState.textContent = '';
+  } catch (err) {
+    showError('That reading is still here', err);
+  }
+});
+
 async function load() {
   if (!classId) {
     showError('No class to show', 'Pick a class on the first screen.');
@@ -177,6 +424,11 @@ async function load() {
   askAll.disabled = !canAsk || !data.needing_consent;
   askAll.onclick = () =>
     ask(`/api/classes/${classId}/consent-calls`, askAll);
+
+  // A register page she was part way through checking survives a reload.
+  if (!draft) {
+    showDraft(await getJSON(`/api/classes/${classId}/register`).catch(() => null));
+  }
   document.getElementById('ask-all-note').textContent = canAsk
     ? 'Their phones ring now.'
     : (askBlockers[0] || 'Consent calls are not set up on this server yet.');

@@ -79,9 +79,47 @@ so running this with an empty `.env` still gives you a class to click through
 and still cannot dial anybody.
 
 Everything about a class lives in one SQLite file (`paathshaam.db`, or
-`PAATHSHAAM_DB`): classes, children, consent, runs, readings and word results.
-**No audio and no transcript ever reaches it** - only the passage's own words
-and what was heard in each one's place.
+`PAATHSHAAM_DB`): classes, children, consent, runs, readings, word results and
+a register page waiting to be checked. **No audio, no transcript and no photo
+ever reaches it** - only the passage's own words and what was heard in each
+one's place.
+
+#### A real class list: photographing the register
+
+A teacher does not type 38 names and numbers. She photographs one page of the
+register she already keeps, and **Document AI Extract** reads it.
+
+Open a class and press **Photograph the register page**. What happens:
+
+1. The photo is posted to Extract as a job - `client.doc_ai.extract(...)`, then
+   `get_status` until it stops moving, then `get_results`. The fields come from
+   a JSON Schema sent as `schema`, which the docs are explicit must be a **JSON
+   string, not a dict**. `mode` is `basic`, which is the mode the docs put
+   Indic-script forms in and the cheaper of the two; `auto_orient` is left at
+   its default of true, because a register photo is often held sideways.
+2. **The photo is deleted**, in a `finally` block, so it goes even when Extract
+   fails. Nothing writes it anywhere else and no stored row points back to it.
+3. The rows come back on screen for her to check. Two kinds of row are marked:
+
+   | Marked | Why |
+   |---|---|
+   | the number is not ten digits | `+91`, a leading zero and spaces are taken off first, so "+91 98765 43210" and "09876543210" are one good number. What is left has to be ten digits and start 6-9. |
+   | the name came out unclear | **Extract returns a confidence per field** - the one place in Paathshaam where a Sarvam product does - and a name under `PAATHSHAAM_REGISTER_MIN_CONFIDENCE` (0.80) is marked rather than accepted. A field Extract could not find at all comes back `null` with confidence 0, and is reported as missing, never guessed. |
+
+4. She fixes a row by **saying it**: "roll 12, number 98765 43210". Saaras
+   writes it down, Sarvam 105B turns it into a row, a column and a value, and
+   the screen shows her one line - *"roll 12, Kabir Jadhav: change the parent's
+   number from ···4321 to ···3210"*. **Nothing is written until she presses
+   Confirm.** A misheard digit is a child called on a stranger's number, so the
+   confirmation is not a nicety; the corrected number is held on the server
+   under a one-use token and never sent to the browser at all.
+5. **Save** turns the checked rows into children - every one of them with
+   `consent = 0`. A row still marked is refused rather than saved, or left in
+   the draft while the good rows are saved. Nothing added this way can be
+   dialled until that child's own parent says yes on a consent call.
+
+`samples/class_register_sample.png` is a made-up register page to try it on,
+drawn with one nine-digit number and one faint name so both marks appear.
 
 #### Asking the parents: the consent call
 
@@ -132,6 +170,12 @@ uvicorn paathshaam.api:app --reload --port 8000
 | Route | What it is |
 |---|---|
 | `GET /` | the four screens, served from `../frontend` |
+| `POST /api/classes/{id}/register` | she photographed the register page; Document AI reads it and **the photo is deleted at once** |
+| `GET /api/classes/{id}/register` | the register page she is part way through checking |
+| `POST /api/register/{id}/rows/{n}` | correct one row by typing it |
+| `POST /api/register/{id}/fix/voice` | correct one row by saying it; **nothing changes yet** |
+| `POST /api/register/{id}/fix/confirm` | she read the change back and agreed; now it is written |
+| `POST /api/register/{id}/save` | the checked rows become children, **every one with no consent** |
 | `POST /api/plan` | she typed the sentence |
 | `POST /api/plan/voice` | she pressed the microphone; Saaras writes it down and the audio is deleted at once |
 | `GET /api/classes/{id}/children` | the class list, with each child's consent state |
@@ -423,19 +467,20 @@ cd backend
 python -m pytest
 ```
 
-All 476 tests run with **no API key, no recordings, no textbook PDF and no
+All 542 tests run with **no API key, no recordings, no textbook PDF and no
 phone line**: the alignment, words-per-minute, normalisation and report tests
 use hand-made transcripts, the audio and channel-split tests generate their own
 two-tone stereo "calls", the webhook tests post the payloads from Sarvam's own
 docs, the passage tests build a real PDF with pypdf and answer with the block
-shapes from the Parse docs, the consent, approval, late-approval, ordering and
+shapes from the Parse docs, the register tests answer with the `result` and
+`annotations` shapes from the Extract response-format docs, the consent, approval, late-approval, ordering and
 demo-mode tests run against an in-memory SQLite database with a fake scheduler
 that records the numbers it was asked to dial and dials nothing, and the Saaras, Document AI,
 Sarvam 105B and Voice Agents tests all use fake clients.
 
 What the fakes cannot measure is how well Sarvam 105B actually hears
 "aaj shaam saat baje", or how well Document AI reads a real Devanagari textbook
-page. Both need a key, and `plan_tonight --text` and `passage --show-dropped`
+page or a handwritten register. Both need a key, and `plan_tonight --text` and `passage --show-dropped`
 are there to check them by hand.
 
 ## How a reading is scored
@@ -469,6 +514,8 @@ call -> stereo recording -> caller's channel only -> 8 kHz mono
 | `plan_tonight.py` | the CLI that chains all of it into the screen she approves |
 | `consent.py` | what the parent actually said: only an explicit yes is consent |
 | `consent_call.py` | the consent agent, placing the call, and writing the answer down |
+| `register.py` | the class register photo: the Document AI Extract job, the per-field confidences, and the checks that mark a row |
+| `register_fix.py` | fixing one register row by saying it: Saaras, Sarvam 105B, and the confirm-before-writing rule |
 | `store.py` | the SQLite store, and the consent rule every call goes through |
 | `seed.py` | the demo class, Class 3B |
 | `tonight.py` | one sentence into a draft run, ready for her to approve |

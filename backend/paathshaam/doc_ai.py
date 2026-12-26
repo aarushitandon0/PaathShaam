@@ -228,7 +228,7 @@ def parse_pdf_page(
     if not job_id:
         raise SarvamCallFailed("Document AI did not return a job id")
 
-    status = _wait_for_job(client, str(job_id), config, sleep=sleep)
+    status = wait_for_job(client, str(job_id), config, sleep=sleep)
 
     if status not in USABLE_STATES:
         raise SarvamCallFailed(
@@ -254,14 +254,19 @@ def parse_pdf_page(
     return blocks
 
 
-def _wait_for_job(
+def wait_for_job(
     client: Any,
     job_id: str,
     config: ScoringConfig,
     *,
     sleep: Any = time.sleep,
 ) -> str:
-    """Poll a Document AI job until it stops moving, and return its status."""
+    """Poll a Document AI job until it stops moving, and return its status.
+
+    Shared by Parse (:func:`parse_pdf_page`) and Extract
+    (:func:`paathshaam.register.read_register_photo`): both are jobs on the
+    same ``/doc-ai/v1/job`` endpoints with the same four terminal states.
+    """
     waited = 0.0
     while True:
         try:

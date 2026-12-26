@@ -27,3 +27,7 @@ python-dotenv>=1.0
 
 # Tests. The alignment and WCPM tests need no API key.
 pytest>=8.0
+
+# Only for redrawing the sample class register page in /samples. Nothing in the
+# app or the tests imports it:  python samples/make_register.py
+# pillow>=10.0

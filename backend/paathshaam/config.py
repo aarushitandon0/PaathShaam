@@ -132,6 +132,16 @@ class ScoringConfig:
     #: Seconds to wait for a Parse job before giving up on it.  One page is
     #: usually read in well under a minute.
     doc_ai_timeout_seconds: float = 180.0
+    #: Extract's reading mode for the class register.  The docs put
+    #: Indic-script documents and forms in ``basic``, and ``advanced``'s second
+    #: pass exists to resolve context across pages, which one register page has
+    #: none of.  ``basic`` is also the cheaper of the two per page.
+    register_mode: str = "basic"
+    #: Below this per-field confidence, a name or number read off the register
+    #: photo is marked *unclear* for the teacher to check rather than accepted.
+    #: Extract really does return a confidence per field - the one place in
+    #: Paathshaam where a Sarvam product does.
+    register_min_confidence: float = 0.80
     #: The model that turns the teacher's sentence into a class and a page.
     chat_model: str = "sarvam-105b"
     #: Token budget for that reply.  Thinking mode is on by default on
@@ -184,6 +194,13 @@ class ScoringConfig:
             doc_ai_timeout_seconds=_env_float(
                 "PAATHSHAAM_DOC_AI_TIMEOUT_SECONDS", cls.doc_ai_timeout_seconds
             ),
+            register_mode=os.environ.get(
+                "PAATHSHAAM_REGISTER_MODE", cls.register_mode
+            ).strip()
+            or cls.register_mode,
+            register_min_confidence=_env_float(
+                "PAATHSHAAM_REGISTER_MIN_CONFIDENCE", cls.register_min_confidence
+            ),
             chat_model=os.environ.get("PAATHSHAAM_CHAT_MODEL", cls.chat_model).strip()
             or cls.chat_model,
             chat_max_tokens=int(
@@ -212,6 +229,13 @@ class ScoringConfig:
             raise ValueError("the batch poll and timeout must be greater than 0")
         if self.doc_ai_poll_seconds <= 0 or self.doc_ai_timeout_seconds <= 0:
             raise ValueError("the Document AI poll and timeout must be greater than 0")
+        if self.register_mode not in ("basic", "advanced"):
+            raise ValueError(
+                f"register_mode must be 'basic' or 'advanced' - the only two "
+                f"modes Extract documents - got {self.register_mode!r}"
+            )
+        if not 0.0 <= self.register_min_confidence <= 1.0:
+            raise ValueError("register_min_confidence must be between 0 and 1")
         if self.chat_max_tokens <= 0:
             raise ValueError("chat_max_tokens must be greater than 0")
         if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", self.default_call_time):

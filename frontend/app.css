@@ -690,3 +690,46 @@ table.runs tr:hover td { background: var(--card-sunk); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* --------------------------------------------------------------------- */
+/* The class register, read off a photograph                              */
+/* --------------------------------------------------------------------- */
+
+.filebutton {
+  display: inline-block;
+  margin: 0;
+  cursor: pointer;
+}
+
+.filebutton input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.filebutton span {
+  display: inline-block;
+  padding: 13px 22px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid transparent;
+}
+
+.filebutton:hover span { filter: brightness(1.08); }
+.filebutton input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+table.register td { vertical-align: top; }
+table.register td:first-child { font-variant-numeric: tabular-nums; color: var(--ink-faint); }
+table.register tr.needs-fix td { background: var(--help-soft); }
+table.register .why { display: block; margin: 0 0 4px; }
+
+.card.sunk {
+  background: var(--card-sunk);
+  box-shadow: none;
+  margin-top: 18px;
+}

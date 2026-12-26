@@ -142,3 +142,60 @@ def test_transliteration_answers_are_cached():
     for _ in range(5):
         assert transliterator.transliterate("phone", "en-IN") == "फ़ोन"
     assert calls["n"] == 1  # one call for five uses of the same word
+
+
+# ---------------------------------------------------------------------------
+# Which languages a whole evening can actually run in.
+# ---------------------------------------------------------------------------
+
+
+def test_the_call_languages_are_the_ten_bulbul_speaks_plus_english():
+    """Saaras and Document AI cover 22 languages; Bulbul covers 10 plus English.
+
+    A call needs a voice, so the narrower set is the real ceiling, and this
+    table is what the agent's ``initial_language_name`` override is built from.
+    """
+    from paathshaam.normalize import CALL_LANGUAGE_NAMES
+
+    assert set(CALL_LANGUAGE_NAMES) == {
+        "hi-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN",
+        "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN",
+        "en-IN",
+    }
+    indian = set(CALL_LANGUAGE_NAMES) - {"en-IN"}
+    assert len(indian) == 10
+
+
+def test_every_call_language_has_a_script_we_can_compare_in():
+    """A reading is scored by putting both texts in one script, so each of the
+    ten has to be in the script table too."""
+    from paathshaam.normalize import CALL_LANGUAGE_NAMES, LANGUAGE_TO_SCRIPT
+
+    for code in CALL_LANGUAGE_NAMES:
+        assert code in LANGUAGE_TO_SCRIPT, code
+
+
+def test_odia_is_od_in_and_never_or_in():
+    """Sarvam splits the two codes by endpoint. Every API Paathshaam calls -
+    speech to text, text to speech, transliteration, Document AI - uses od-IN;
+    or-IN belongs to realtime STT, Dictate, Dubbing and Document Translation."""
+    from paathshaam.normalize import (
+        CALL_LANGUAGE_NAMES,
+        LANGUAGE_TO_SCRIPT,
+        SCRIPT_TO_LANGUAGE,
+    )
+
+    assert CALL_LANGUAGE_NAMES["od-IN"] == "Odia"
+    assert SCRIPT_TO_LANGUAGE["Oriya"] == "od-IN"
+    assert "or-IN" not in CALL_LANGUAGE_NAMES
+    assert "or-IN" not in LANGUAGE_TO_SCRIPT
+
+
+def test_a_language_we_cannot_speak_leaves_the_agent_on_its_own_default():
+    """Better the agent's configured language than a name the dashboard does
+    not know and a call that fails."""
+    from paathshaam.normalize import call_language_name
+
+    assert call_language_name("mr-IN") == "Marathi"
+    assert call_language_name("sat-IN") is None   # Saaras has it, Bulbul does not
+    assert call_language_name("") is None

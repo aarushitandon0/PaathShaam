@@ -73,6 +73,49 @@ LANGUAGE_TO_SCRIPT: dict[str, str] = {
     "ml-IN": "Malayalam",
 }
 
+#: The ten Indian languages plus English that Paathshaam can run a whole
+#: evening in, with the display name Voice Agents'
+#: ``app_overrides.initial_language_name`` takes (a name such as "Hindi", not a
+#: BCP-47 code).
+#:
+#: Why exactly these: Saaras and Document AI both cover all 22 Constitutionally
+#: recognised languages plus English, but **Bulbul covers 10 Indian languages
+#: plus English**, and transliteration covers the same 10.  A call needs a voice
+#: and a reading needs one script to be compared in, so the narrower of the
+#: three is the real ceiling, and listing anything wider here would promise a
+#: call that cannot be spoken.
+#:
+#: Odia is ``od-IN`` here, not ``or-IN``: Sarvam's own agent-instructions page
+#: splits the two, and ``od-IN`` is the spelling speech-to-text, text-to-speech,
+#: translation, transliteration and Document AI all use.  ``or-IN`` belongs to
+#: realtime STT, Dictate, Dubbing and Document Translation, none of which
+#: Paathshaam calls.
+CALL_LANGUAGE_NAMES: dict[str, str] = {
+    "hi-IN": "Hindi",
+    "bn-IN": "Bengali",
+    "gu-IN": "Gujarati",
+    "kn-IN": "Kannada",
+    "ml-IN": "Malayalam",
+    "mr-IN": "Marathi",
+    "od-IN": "Odia",
+    "pa-IN": "Punjabi",
+    "ta-IN": "Tamil",
+    "te-IN": "Telugu",
+    "en-IN": "English",
+}
+
+
+def call_language_name(language_code: str) -> str | None:
+    """The display name for a family's language, or ``None`` if we have none.
+
+    ``None`` means the agent is left on its own configured starting language
+    rather than being handed a name the dashboard may not know: a language the
+    agent was never set up for would fail the call, and a call that does not
+    happen is worse than a call in the agent's default language.
+    """
+    return CALL_LANGUAGE_NAMES.get((language_code or "").strip())
+
+
 # Characters that carry no information for "did the child say this word":
 # U+093C nukta, U+0951-U+0954 Vedic accents, zero-width joiners, BOM.
 _NOISE_CHARS = dict.fromkeys(

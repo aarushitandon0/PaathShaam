@@ -12,11 +12,11 @@ uvicorn paathshaam.api:app --reload --port 8000
 | File | Screen |
 |---|---|
 | `index.html` | **Say tonight's page.** She types or speaks one sentence. Each class on the register links to its own list. |
-| `class.html?class=1` | **The class list.** Who may be called and who has not answered a consent call, with **Ask for consent** for one child or for everyone still to answer. |
+| `class.html?class=1` | **The class list.** Photograph the register page and check the rows Document AI read off it, fixing one by saying "roll 12, number 98765 43210"; then who may be called and who has not answered a consent call, with **Ask for consent** for one child or for everyone still to answer. |
 | `approve.html?run=1` | **Check and approve.** The page, the time, and exactly who will be called. Nothing is called until she presses the button here. Approving after the planned time asks her to start now or pick a new time. |
 | `report.html?run=1` | **This morning.** One row per child, the ones who need help at the top. Tapping a child opens tonight's page with every word marked. |
 | `app.css` | The whole look. |
-| `app.js` | Fetching and the shared bits of rendering. |
+| `app.js` | Fetching, the shared bits of rendering, and the two-press microphone helper. |
 
 ## Restyling it
 

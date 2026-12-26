@@ -22,16 +22,22 @@ A phone call is used because it reaches every home, whether the family has a sma
 
 ## One-time setup
 
-- The teacher photographs her class register. The Extract API reads each child's name and parent's number, which schools already collect on the UDISE+ student form. She corrects anything unclear by saying it aloud.
+- The teacher photographs her class register. The Extract API reads each row - roll number, child's name, parent's name, parent's number - which schools already collect on the UDISE+ student form. The photo is deleted the moment it has been read. She checks the rows on screen, where any number that is not ten digits and any name Extract was less than 80% sure of is marked, and she corrects one by saying "roll 12, number 98765 43210" - Saaras hears it, Sarvam 105B turns it into a row and a field, and the change is made only after she reads it back and confirms. Every child saved this way starts with no consent.
 - Each parent gets one short consent call in their language and says yes or no out loud. (Not "or presses 1": Sarvam's docs say DTMF keypad input is planned and no webhook field reports a keypress, so there is nothing to press yet.) Only parents who say an explicit yes are ever called again, as India's DPDP Act 2023 requires a parent's consent before a child's data is used, and anyone who says "stop" on any call is never called again.
 
 ## Build order
 
-1. Scoring engine: phone-quality audio, Saaras verbatim transcript with timestamps, Mayura normalisation, word alignment, the "unsure" rule, words correct per minute.
-2. Passage extraction from textbook PDFs with Document AI.
-3. Evening calls with Voice Agents campaigns, and downloading the child's channel of each recording.
-4. Register photo, consent calls and the teacher's one page.
-5. Demo video and submission.
+1. **Done.** Scoring engine: phone-quality audio, Saaras verbatim transcript with timestamps, Mayura normalisation, word alignment, the "unsure" rule, words correct per minute.
+2. **Done.** Passage extraction from textbook PDFs with Document AI Parse, plus the shelf of textbooks and the page cache.
+3. **Done.** Evening calls with Voice Agents campaigns, the webhook, downloading the child's channel of each recording, and scoring it.
+4. **Done.** Register photo with Document AI Extract and a spoken correction, consent calls, and the teacher's four screens.
+5. **Next.** Demo video and submission.
+
+The whole loop runs: she says the page, every consented child is called and
+reads, and the next morning she gets a short list. 542 tests run with no API
+key, no recordings, no textbook PDF and no phone line. What is still simulated,
+and the gaps found in Sarvam's docs, are set out honestly in
+[README.md](README.md#what-is-real-and-what-is-simulated).
 
 ## Later, not for the hackathon
 

@@ -5,6 +5,7 @@
 Four screens and one webhook, in the order a teacher meets them:
 
 * ``GET  /``                          her page (served from /frontend)
+* ``POST /api/classes/{id}/register`` she photographs the class register page
 * ``POST /api/plan``                  she says or types "Class 3B, page 32"
 * ``POST /api/children/{id}/consent-call``     one consent call to one parent
 * ``POST /api/classes/{id}/consent-calls``    everyone who has not answered yet
@@ -22,6 +23,10 @@ Four rules this module exists to keep:
   without consent is not callable through any route here.
 * A consent flag is set only by a parent's own answer on a consent call, and
   only when that answer is an explicit yes.  Demo mode may not ask at all.
+  A child added from a register photo therefore starts uncallable, and stays
+  uncallable until their own parent says yes.
+* A register photo is deleted the moment Document AI has read it, in a
+  ``finally`` block, so it goes even when the read fails.
 * ``/call-webhook`` refuses every request that does not carry
   ``PAATHSHAAM_WEBHOOK_TOKEN``, and refuses everything when it is not set.
 
@@ -81,21 +86,39 @@ from .consent_call import (
 )
 from .config import REPO_ROOT, MissingAPIKey, ScoringConfig, load_env
 from .demo import DemoScheduler, demo_mode_on
+from .register import RegisterError, check_row, read_register_photo
+from .register_fix import (
+    CouldNotUnderstandFix,
+    apply_fix,
+    forget_fixes_for,
+    propose_fix,
+    propose_fix_from_audio,
+    remember_fix,
+    take_fix,
+)
 from .report import child_detail, morning_report
 from .sarvam_client import SarvamCallFailed, build_client
 from .store import (
     ConsentMissing,
     StoreError,
+    add_register_upload,
     connect,
     call_time_label,
     consent_states,
+    discard_register_upload,
+    find_register_row,
     get_class,
     get_run,
+    latest_register_upload,
     list_children,
     list_classes,
     list_runs,
+    register_row_to_dict,
+    register_upload_detail,
     reschedule_run,
+    save_register_upload,
     stop_child,
+    update_register_row,
 )
 from .tonight import PlanningFailed, plan_for_run, plan_tonight
 from .understand import CouldNotUnderstand, transcribe_teacher
@@ -447,6 +470,328 @@ def ask_class_for_consent(
             "explicit yes sets consent"
         ),
     }
+
+
+# ---------------------------------------------------------------------------
+# The class register photo: Document AI reads it, she checks it, then it saves.
+# ---------------------------------------------------------------------------
+
+
+def _register_row_or_404(
+    db: sqlite3.Connection, upload_id: int, row_index: int
+) -> Any:
+    try:
+        return find_register_row(db, upload_id, row_index=row_index)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/classes/{class_id}/register")
+async def upload_register(
+    class_id: int,
+    photo: UploadFile = File(...),
+    db: sqlite3.Connection = Depends(get_db),
+    config: ScoringConfig = Depends(scoring_config),
+) -> dict[str, Any]:
+    """She photographed one page of her class register.
+
+    Document AI Extract reads the rows, **the photo is deleted**, and the rows
+    come back as a draft for her to check.  Not one of them is a child yet:
+    ``POST /api/register/{id}/save`` is the only route that writes to the
+    ``children`` table, and every row it writes starts with no consent.
+    """
+    try:
+        school_class = get_class(db, class_id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    try:
+        client = build_client(timeout_seconds=config.doc_ai_timeout_seconds)
+    except (MissingAPIKey, SarvamCallFailed) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": str(exc),
+                "hint": "Put your Sarvam key in .env as SARVAM_API_KEY.",
+            },
+        ) from exc
+
+    suffix = Path(photo.filename or "register.jpg").suffix or ".jpg"
+    handle, temp_name = tempfile.mkstemp(prefix="paathshaam_register_", suffix=suffix)
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(handle, "wb") as out:
+            out.write(await photo.read())
+        rows, notes = read_register_photo(
+            temp_path, school_class.language_code, config, client=client
+        )
+    except RegisterError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SarvamCallFailed as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    finally:
+        # The photo of a class register holds every child's name and every
+        # parent's number. It is deleted here, whether the read worked or not,
+        # and no copy of it is written anywhere else.
+        temp_path.unlink(missing_ok=True)
+
+    upload_id = add_register_upload(
+        db,
+        class_id=class_id,
+        filename=Path(photo.filename or "register.jpg").name,
+        rows=rows,
+        notes=notes,
+    )
+    return {
+        **register_upload_detail(db, upload_id),
+        "class": school_class.to_dict(),
+        "photo_deleted": True,
+        "note": (
+            "nothing is saved yet. Check the rows, fix anything marked, then "
+            "press Save - and every child saved starts with no consent."
+        ),
+    }
+
+
+@app.get("/api/classes/{class_id}/register")
+def current_register(
+    class_id: int, db: sqlite3.Connection = Depends(get_db)
+) -> dict[str, Any]:
+    """The register page she is part way through checking, if there is one."""
+    try:
+        get_class(db, class_id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    upload = latest_register_upload(db, class_id)
+    if upload is None:
+        return {"upload_id": None, "rows": [], "counts": {"rows": 0}}
+    return register_upload_detail(db, int(upload["id"]))
+
+
+@app.get("/api/register/{upload_id}")
+def register_detail(
+    upload_id: int, db: sqlite3.Connection = Depends(get_db)
+) -> dict[str, Any]:
+    """One read register page and its rows, marked as they were checked."""
+    try:
+        return register_upload_detail(db, upload_id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/register/{upload_id}/rows/{row_index}")
+def fix_register_row_typed(
+    upload_id: int,
+    row_index: int,
+    payload: dict[str, Any] = Body(...),
+    db: sqlite3.Connection = Depends(get_db),
+    config: ScoringConfig = Depends(scoring_config),
+) -> dict[str, Any]:
+    """Correct one row by typing it, for a laptop with a keyboard to hand.
+
+    The spoken route is the one the teacher uses; this is its plain twin, and
+    it runs the same checks, so a typed number that is not ten digits stays
+    marked just as a misheard one does.
+    """
+    from .register import RegisterRow
+
+    stored = _register_row_or_404(db, upload_id, row_index)
+    row = RegisterRow(
+        row_index=stored["row_index"],
+        roll_number=stored["roll_number"],
+        child_name=stored["child_name"],
+        parent_name=stored["parent_name"],
+        parent_phone=stored["parent_phone"],
+        phone_as_read=stored["phone_as_read"],
+        name_confidence=stored["name_confidence"],
+        phone_confidence=stored["phone_confidence"],
+    )
+
+    changes: dict[str, Any] = {}
+    if "child_name" in payload:
+        row.child_name = str(payload["child_name"]).strip()
+        row.name_confidence = None
+        changes.update({"child_name": row.child_name, "name_confidence": None})
+    if "parent_name" in payload:
+        row.parent_name = str(payload["parent_name"]).strip()
+        changes["parent_name"] = row.parent_name
+    if "roll_number" in payload:
+        try:
+            row.roll_number = int(payload["roll_number"])
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=422, detail="a roll number has to be a number"
+            ) from exc
+        changes["roll_number"] = row.roll_number
+    if "parent_phone" in payload:
+        row.phone_as_read = str(payload["parent_phone"]).strip()
+        row.phone_confidence = None
+        changes.update(
+            {"phone_as_read": row.phone_as_read, "phone_confidence": None}
+        )
+    if not changes:
+        raise HTTPException(
+            status_code=422,
+            detail="say which field to change: child_name, parent_name, "
+            "parent_phone or roll_number",
+        )
+
+    check_row(row, config)
+    if "parent_phone" in payload:
+        changes["parent_phone"] = row.parent_phone
+    try:
+        updated = update_register_row(db, upload_id, row_index, changes, row.problems)
+    except StoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"row": register_row_to_dict(updated)}
+
+
+def _fix_refused(exc: CouldNotUnderstandFix) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={
+            "error": str(exc),
+            "heard": exc.transcript,
+            "missing": exc.missing,
+        },
+    )
+
+
+@app.post("/api/register/{upload_id}/fix/voice")
+async def fix_register_row_spoken(
+    upload_id: int,
+    audio: UploadFile = File(...),
+    language: str = Form("unknown"),
+    db: sqlite3.Connection = Depends(get_db),
+    config: ScoringConfig = Depends(scoring_config),
+) -> dict[str, Any]:
+    """She said "roll 12, number 98765 43210". **Nothing is changed yet.**
+
+    Saaras writes the sentence down and Sarvam 105B turns it into a row, a
+    column and a value.  What comes back is a proposal with one line describing
+    it, and a token; the change is written only when she posts that token to
+    ``/confirm``.  Her audio is deleted as soon as it is transcribed.
+    """
+    try:
+        client = build_client()
+    except (MissingAPIKey, SarvamCallFailed) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    suffix = Path(audio.filename or "fix.wav").suffix or ".wav"
+    handle, temp_name = tempfile.mkstemp(prefix="paathshaam_fix_", suffix=suffix)
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(handle, "wb") as out:
+            out.write(await audio.read())
+        fix = propose_fix_from_audio(
+            temp_path, db, upload_id, config, client=client, language_code=language
+        )
+    except CouldNotUnderstandFix as exc:
+        raise _fix_refused(exc) from exc
+    except SarvamCallFailed as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+    return {
+        **fix.to_dict(),
+        "token": remember_fix(fix),
+        "note": "nothing has changed yet - press Confirm to make this change",
+    }
+
+
+@app.post("/api/register/{upload_id}/fix/text")
+def fix_register_row_said(
+    upload_id: int,
+    payload: dict[str, Any] = Body(...),
+    db: sqlite3.Connection = Depends(get_db),
+    config: ScoringConfig = Depends(scoring_config),
+) -> dict[str, Any]:
+    """The spoken route with the sentence already written down.
+
+    This is how the spoken correction is tried without a microphone, and it is
+    the route the tests drive.
+    """
+    sentence = str(payload.get("sentence") or "").strip()
+    if not sentence:
+        raise HTTPException(status_code=422, detail="say or type a correction first")
+    try:
+        client = build_client()
+    except (MissingAPIKey, SarvamCallFailed) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        fix = propose_fix(sentence, db, upload_id, config, client=client)
+    except CouldNotUnderstandFix as exc:
+        raise _fix_refused(exc) from exc
+    except SarvamCallFailed as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {
+        **fix.to_dict(),
+        "token": remember_fix(fix),
+        "note": "nothing has changed yet - press Confirm to make this change",
+    }
+
+
+@app.post("/api/register/{upload_id}/fix/confirm")
+def confirm_register_fix(
+    upload_id: int,
+    payload: dict[str, Any] = Body(...),
+    db: sqlite3.Connection = Depends(get_db),
+    config: ScoringConfig = Depends(scoring_config),
+) -> dict[str, Any]:
+    """She pressed Confirm. Now the row changes.
+
+    The token is spent on use, so a double press cannot apply the same
+    correction twice.
+    """
+    try:
+        fix = take_fix(str(payload.get("token") or ""))
+    except StoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if fix.upload_id != upload_id:
+        raise HTTPException(
+            status_code=409, detail="that correction belongs to another register page"
+        )
+    try:
+        return apply_fix(db, fix, config)
+    except StoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/register/{upload_id}/save")
+def save_register(
+    upload_id: int,
+    payload: dict[str, Any] = Body(default={}),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """She checked the rows. Save them as children, **with no consent**.
+
+    A row that still has a problem is refused rather than saved, so a number
+    that is not ten digits never becomes a child at all.  ``{"skip_unfixed":
+    true}`` saves the good rows and leaves the rest in the draft for her to come
+    back to.
+    """
+    try:
+        result = save_register_upload(
+            db, upload_id, skip_unfixed=bool(payload.get("skip_unfixed"))
+        )
+    except StoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    forget_fixes_for(upload_id)
+    return {**result, **register_upload_detail(db, upload_id)}
+
+
+@app.delete("/api/register/{upload_id}")
+def discard_register(
+    upload_id: int, db: sqlite3.Connection = Depends(get_db)
+) -> dict[str, Any]:
+    """Throw the reading away: a bad photo, or the wrong page."""
+    try:
+        discard_register_upload(db, upload_id)
+    except StoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    forget_fixes_for(upload_id)
+    return {"discarded": upload_id}
 
 
 # ---------------------------------------------------------------------------
