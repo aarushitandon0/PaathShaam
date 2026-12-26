@@ -10,7 +10,7 @@ Built for the Sarvam AI Year-End Hackathon 2026, in the *Read More Books* track.
      editor that shows no picture, open docs/images/hero.svg in a browser. -->
 ![A street of small houses at dusk: the sky darkens, the clock reaches seven, and one window after another lights up as each child's home gets the evening reading call](docs/images/hero.svg)
 
-**[▶ Live demo](PASTE-YOUR-VERCEL-LINK-HERE)** — the whole teacher flow with a made-up class, no backend and no calls placed.
+**[▶ Live demo](https://paath-shaam-sh.vercel.app/)** — the whole teacher flow with a made-up class, no backend and no calls placed.
 
 </div>
 
