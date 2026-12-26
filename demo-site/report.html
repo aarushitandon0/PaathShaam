@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paathshaam — this morning</title>
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="demo-site.css">
+</head>
+<body>
+<aside class="demo-site-banner"><p><strong>This is a demo with a made-up class.</strong> It isn't connected to phones or to Sarvam, so no calls are placed and nothing is recorded. The real app runs from the <a href="https://github.com/aarushitandon0/paathshaam">GitHub repo</a>.</p></aside>
+
+<header class="site">
+  <h1><a href="app.html">पाठशाम</a></h1>
+  <p>Who to sit with today, and on which words.</p>
+  <nav><a href="app.html">Tonight</a> <a href="index.html">What this is</a></nav>
+</header>
+
+<main>
+  <div class="banner demo" id="demo-banner" hidden>
+    <span aria-hidden="true">●</span>
+    <div>
+      <strong>Demo mode</strong>
+      <p>No call was placed for this list. Each reading is marked below as
+         scored from a saved recording, or simulated from the page.</p>
+    </div>
+  </div>
+
+  <div class="banner bad" id="error" hidden>
+    <span aria-hidden="true">!</span>
+    <div><strong id="error-title">Something went wrong</strong><p id="error-body"></p></div>
+  </div>
+
+  <h2 id="heading">This morning</h2>
+  <p class="lede" id="headline">Loading…</p>
+
+  <dl class="facts">
+    <div><dt>Need help</dt><dd id="f-help">—</dd></div>
+    <div><dt>Listen again</dt><dd id="f-listen">—</dd></div>
+    <div><dt>Didn't pick up</dt><dd id="f-quiet">—</dd></div>
+    <div><dt>On track</dt><dd id="f-track">—</dd></div>
+  </dl>
+
+  <ol class="report" id="rows"></ol>
+
+  <section class="card" id="empty" hidden>
+    <p class="muted">No readings yet. If the calls have gone out, this page
+       fills in as each child finishes reading.</p>
+  </section>
+
+  <section class="card" id="not-called-card" hidden>
+    <header><h3>Not called</h3></header>
+    <ul class="children excluded" id="not-called"></ul>
+  </section>
+
+  <section class="card">
+    <header><h3>What the colours mean</h3></header>
+    <ul class="legend">
+      <li><span class="w correct">शब्द</span> the child said this word</li>
+      <li><span class="w wrong">शब्द</span> they said a different word</li>
+      <li><span class="w skipped">शब्द</span> they left it out</li>
+      <li><span class="w unsure">शब्द</span> the app would not judge it</li>
+    </ul>
+    <p class="muted" style="margin-top: 14px">
+      A grey word is never a mistake. When the app cannot tell a child's slip
+      from a bad phone line, it does not mark the child wrong.
+    </p>
+  </section>
+</main>
+
+<script src="static-demo.js"></script>
+<script src="app.js"></script>
+<script>
+const runId = params().get('run');
+const target = { value: 60 };
+/** Set from the report itself, before the rows are drawn. */
+const view = { demo: false };
+
+/** One row of the morning list, as a <details> that opens into the page. */
+function reportRow(row) {
+  const li = document.createElement('li');
+  li.dataset.status = row.status;
+
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = row.name;
+  summary.appendChild(name);
+
+  const pill = document.createElement('span');
+  pill.className = 'pill';
+  pill.dataset.status = row.status;
+  pill.textContent = row.status;
+  summary.appendChild(pill);
+
+  /* Where each reading came from, in plain words. In demo mode a reading is
+     either made up from the page, or scored from a saved recording of a real
+     child by the real engine - and those two must never look alike. Outside
+     demo mode every reading is a real call, so the label would be noise. */
+  if (row.source === 'simulated') {
+    const demo = document.createElement('span');
+    demo.className = 'pill demo';
+    demo.textContent = 'simulated';
+    summary.appendChild(demo);
+  } else if (view.demo && row.source === 'recording') {
+    const real = document.createElement('span');
+    real.className = 'pill demo';
+    real.textContent = 'real reading, scored by Saaras';
+    summary.appendChild(real);
+  }
+
+  if (row.wcpm !== null && row.wcpm !== undefined) {
+    const speed = document.createElement('span');
+    speed.className = 'speed';
+    const value = document.createElement('b');
+    value.textContent = Math.round(row.wcpm);
+    const unit = document.createElement('span');
+    unit.textContent = `words/min · target ${Math.round(row.target || target.value)}`;
+    speed.append(value, unit);
+    summary.appendChild(speed);
+
+    const meter = document.createElement('span');
+    meter.className = 'meter';
+    meter.dataset.status = row.status;
+    const fill = document.createElement('i');
+    const share = Math.min(1, row.wcpm / (row.target || target.value));
+    fill.style.width = `${Math.round(share * 100)}%`;
+    meter.appendChild(fill);
+    summary.appendChild(meter);
+  } else if (row.note) {
+    const note = document.createElement('span');
+    note.className = 'muted';
+    note.textContent = row.note;
+    summary.appendChild(note);
+  }
+
+  if (row.practice_words.length) {
+    const words = document.createElement('ul');
+    words.className = 'words-to-practise';
+    row.practice_words.forEach((word) => {
+      const item = document.createElement('li');
+      item.textContent = word;
+      words.appendChild(item);
+    });
+    summary.appendChild(words);
+  }
+
+  const hint = document.createElement('span');
+  hint.className = 'open-hint';
+  hint.textContent = row.reading_id ? 'tap for the page' : '';
+  summary.appendChild(hint);
+
+  details.appendChild(summary);
+
+  // One child's page is a page of her notebook: ruled paper, a red margin
+  // rule, and the words she got wrong circled in red pen.
+  const detail = document.createElement('div');
+  detail.className = 'detail notebook';
+  detail.textContent = 'Loading the page…';
+  details.appendChild(detail);
+
+  let loaded = false;
+  details.addEventListener('toggle', async () => {
+    if (!details.open || loaded) { return; }
+    loaded = true;
+    try {
+      const child = await getJSON(`/api/runs/${runId}/children/${row.child_id}`);
+      detail.innerHTML = '';
+      detail.appendChild(childDetail(child));
+    } catch (err) {
+      loaded = false;
+      detail.textContent = `That page could not be loaded: ${err.message}`;
+    }
+  });
+
+  li.appendChild(details);
+  return li;
+}
+
+/** Tonight's page for one child, every word marked. */
+function childDetail(child) {
+  const fragment = document.createDocumentFragment();
+
+  if (child.counts && child.counts.total) {
+    const heading = document.createElement('h4');
+    heading.textContent = 'This page, word by word';
+    fragment.appendChild(heading);
+    fragment.appendChild(renderScoredPassage(child.words));
+
+    const counts = document.createElement('ul');
+    counts.className = 'counts';
+    const c = child.counts;
+    [
+      ['correct', c.correct, 'correct'],
+      ['wrong', c.wrong, 'wrong'],
+      ['skipped', c.skipped, 'skipped'],
+      ['unsure', c.unsure, 'unsure'],
+    ].forEach(([label, value]) => {
+      const item = document.createElement('li');
+      const strong = document.createElement('b');
+      strong.textContent = value ?? 0;
+      item.append(strong, ` ${label}`);
+      counts.appendChild(item);
+    });
+    if (child.accuracy !== null && child.accuracy !== undefined) {
+      const item = document.createElement('li');
+      const strong = document.createElement('b');
+      strong.textContent = `${Math.round(child.accuracy * 100)}%`;
+      item.append(strong, ' of the words judged were right');
+      counts.appendChild(item);
+    }
+    fragment.appendChild(counts);
+  } else if (child.note) {
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = child.note;
+    fragment.appendChild(note);
+  }
+
+  if (child.practice_words && child.practice_words.length) {
+    const heading = document.createElement('h4');
+    heading.textContent = 'Words to practise';
+    const words = document.createElement('ul');
+    words.className = 'words-to-practise';
+    child.practice_words.forEach((word) => {
+      const item = document.createElement('li');
+      item.textContent = word;
+      words.appendChild(item);
+    });
+    fragment.append(heading, words);
+  }
+
+  if (child.reasons && child.reasons.length) {
+    const heading = document.createElement('h4');
+    heading.textContent = 'Why this child needs help';
+    const list = document.createElement('ul');
+    list.className = 'reasons';
+    fillList(list, child.reasons);
+    fragment.append(heading, list);
+  }
+
+  if (child.notes && child.notes.length) {
+    const heading = document.createElement('h4');
+    heading.textContent = 'About this reading';
+    const list = document.createElement('ul');
+    list.className = 'reasons';
+    fillList(list, child.notes);
+    fragment.append(heading, list);
+  }
+
+  return fragment;
+}
+
+async function load() {
+  if (!runId) {
+    showError('No list to show', 'Start from the first screen.');
+    return;
+  }
+  let report;
+  try {
+    report = await getJSON(`/api/runs/${runId}/report`);
+  } catch (err) {
+    showError('That list could not be loaded', err);
+    return;
+  }
+
+  showDemoBanner(report.demo);
+  view.demo = Boolean(report.demo);
+  target.value = report.target;
+
+  document.getElementById('heading').textContent =
+    `${report.class.label} · page ${report.run.page}`;
+  document.getElementById('headline').textContent = report.headline;
+
+  const counts = report.counts;
+  document.getElementById('f-help').textContent = counts['needs help'] ?? 0;
+  document.getElementById('f-listen').textContent = counts['unsure, listen again'] ?? 0;
+  document.getElementById('f-quiet').textContent = counts["didn't pick up"] ?? 0;
+  document.getElementById('f-track').textContent = counts['on track'] ?? 0;
+
+  const list = document.getElementById('rows');
+  list.innerHTML = '';
+  report.rows.forEach((row) => list.appendChild(reportRow(row)));
+  document.getElementById('empty').hidden = report.rows.length > 0;
+
+  if (report.not_called.length) {
+    const excluded = document.getElementById('not-called');
+    excluded.innerHTML = '';
+    report.not_called.forEach((child) =>
+      excluded.appendChild(childListItem(child)));
+    document.getElementById('not-called-card').hidden = false;
+  }
+
+  // While a child is still being called, the list refreshes itself quietly.
+  if (report.rows.some((row) => row.status === 'still waiting')) {
+    setTimeout(load, 15000);
+  }
+}
+
+load();
+</script>
+</body>
+</html>

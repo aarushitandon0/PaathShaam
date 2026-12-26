@@ -33,8 +33,11 @@ out/
 *.wav.8k.wav
 chunks/
 
-# Recordings: never commit a child's audio
+# Recordings: never commit a child's audio. samples/readings/ is where a saved
+# reading goes for the demo export to score with the real engine, so it is a
+# recordings folder too and is ignored for the same reason.
 recordings/
+samples/readings/
 *.mp3
 *.m4a
 *.ogg

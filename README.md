@@ -1,16 +1,20 @@
 <div align="center">
 
-# पाठशाम · PaathShaam
+# पाठशाम · Paathshaam
 
 **A phone call that hears every child in a class read their textbook page aloud each evening, and shows the teacher the next morning who needs help and on which words.**
 
 Built for the Sarvam AI Year-End Hackathon 2026, in the *Read More Books* track.
 
-![The landing page: a street at dusk, the name, and the evening's clock](docs/images/landing-hero.png)
+<!-- Animated, and drawn by docs/make_hero.py. If you are reading this in an
+     editor that shows no picture, open docs/images/hero.svg in a browser. -->
+![A street of small houses at dusk: the sky darkens, the clock reaches seven, and one window after another lights up as each child's home gets the evening reading call](docs/images/hero.svg)
+
+**[▶ Live demo](PASTE-YOUR-VERCEL-LINK-HERE)** — the whole teacher flow with a made-up class, no backend and no calls placed.
 
 </div>
 
-In a government school class of 38 children, most children get to read aloud to their teacher only a few times a year. PaathShaam changes that by calling every child's home at a time the teacher picks, so each child reads that day's textbook page aloud on an ordinary phone call, and the next morning the teacher sees which children need help and the exact words each of them got stuck on.
+In a government school class of 38 children, most children get to read aloud to their teacher only a few times a year. Paathshaam changes that by calling every child's home at a time the teacher picks, so each child reads that day's textbook page aloud on an ordinary phone call, and the next morning the teacher sees which children need help and the exact words each of them got stuck on.
 
 ---
 
@@ -30,13 +34,24 @@ These are recorded from the running app, not mock-ups. Every name is made up.
 
 > **The demo video** of a real evening — the teacher speaking, a phone ringing, a child reading — is recorded separately and linked here once a Sarvam phone number clears KYC. Nothing in this repository fakes a ringing phone; see [what is real and what is simulated](#what-is-real-and-what-is-simulated).
 
+### Click through it yourself
+
+The [live demo](PASTE-YOUR-VERCEL-LINK-HERE) is the four teacher screens with no backend behind them. Every screen's data was produced by running the real pipeline in demo mode — the real planner, the real consent filter, the real scorer, the real morning list — and written out as JSON by `backend/paathshaam/export_demo.py`. It is not connected to a phone line or to Sarvam, so no call is placed and nothing is recorded, and every button that would call a family, ask for consent, upload a photo or record a microphone stays where it is and says what it would have done instead.
+
+To rebuild it after changing anything in `frontend/`:
+
+```bash
+cd backend
+python -m paathshaam.export_demo      # writes demo-site/, needs no API key
+```
+
 ---
 
 ## The story
 
 Sunita teaches Class 3 at a government school near Pune, and she has 38 children in her class. She knows that some of them cannot really read yet, but listening to one child read takes about five minutes, so she can only do a proper reading check a few times a year. By the time she finds out that Aarav is stuck, months have gone by.
 
-With PaathShaam, Sunita says one sentence after school: *"Class 3B, Hindi, page 32, aaj shaam saat baje."* At the time she picked, Aarav's mother gets a call on her basic phone. A friendly voice greets her in Marathi, using Sunita's name and the school's name, and asks her to hand the phone to Aarav. He reads page 32 aloud, the voice thanks him, and the call ends.
+With Paathshaam, Sunita says one sentence after school: *"Class 3B, Hindi, page 32, aaj shaam saat baje."* At the time she picked, Aarav's mother gets a call on her basic phone. A friendly voice greets her in Marathi, using Sunita's name and the school's name, and asks her to hand the phone to Aarav. He reads page 32 aloud, the voice thanks him, and the call ends.
 
 The next morning Sunita opens one screen and sees that six children need help today, with the slowest reader at the top and the exact words each child got wrong. Aarav stumbled on "vidyarthi" and "baag", so she knows whom to sit with first and which words to practise with him.
 
@@ -46,11 +61,11 @@ The next morning Sunita opens one screen and sees that six children need help to
 
 2026-27 is the year by which NIPUN Bharat aims for every child in India to read by Class 3. In ASER 2024, however, only **23.4%** of Class 3 children in government schools could read a Class 2 text, and UDISE+ 2025-26 counts **1,00,843 schools with a single teacher**, where one person has to teach every class.
 
-The tools that exist today still work one child at a time. Wadhwani AI's oral reading assessment has reached 12.5 million students, which is a real achievement, but each child still reads into the teacher's own phone during school hours, so the teacher's time remains the limit. PaathShaam moves the reading to the evening at home, where it costs the teacher nothing, so she can hear every child every day instead of a few children a few times a year. All the numbers are sourced in [STORY.md](STORY.md#sources).
+The tools that exist today still work one child at a time. Wadhwani AI's oral reading assessment has reached 12.5 million students, which is a real achievement, but each child still reads into the teacher's own phone during school hours, so the teacher's time remains the limit. Paathshaam moves the reading to the evening at home, where it costs the teacher nothing, so she can hear every child every day instead of a few children a few times a year. All the numbers are sourced in [STORY.md](STORY.md#sources).
 
 ### Why a phone call rather than an app
 
-About 85.5% of Indian households own at least one smartphone (NSO, May 2025), but only about 48% of rural women own any mobile phone at all (Business Standard, May 2025), so the phone at home is often with the father during the day or is a basic phone. An evening call works on whatever phone the family has. PaathShaam never asks a parent or child to own a smartphone, install an app, open a link, use WhatsApp or read anything, because they only have to answer a phone call.
+About 85.5% of Indian households own at least one smartphone (NSO, May 2025), but only about 48% of rural women own any mobile phone at all (Business Standard, May 2025), so the phone at home is often with the father during the day or is a basic phone. An evening call works on whatever phone the family has. Paathshaam never asks a parent or child to own a smartphone, install an app, open a link, use WhatsApp or read anything, because they only have to answer a phone call.
 
 ---
 
@@ -72,15 +87,15 @@ A child is never marked wrong on a word the app might have misheard. Phone audio
 
 ## Languages
 
-PaathShaam works in **10 Indian languages**: Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi and Odia. The call greets the family in their own language, Saaras transcribes the child's reading in the language of the textbook, and Mayura transliteration puts the transcript and the printed page into the same script before they are compared, so a word is never marked wrong only because it came back in a different script. Testing so far has used Hindi textbook passages, and the other languages use the same pipeline.
+Paathshaam works in **10 Indian languages**: Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi and Odia. The call greets the family in their own language, Saaras transcribes the child's reading in the language of the textbook, and Mayura transliteration puts the transcript and the printed page into the same script before they are compared, so a word is never marked wrong only because it came back in a different script. Testing so far has used Hindi textbook passages, and the other languages use the same pipeline.
 
 ---
 
 ## How Sarvam is used
 
-PaathShaam is built on six Sarvam products, and each one does a job that the app could not do without it.
+Paathshaam is built on six Sarvam products, and each one does a job that the app could not do without it.
 
-| Product | What it does in PaathShaam | Where it is called |
+| Product | What it does in Paathshaam | Where it is called |
 |---|---|---|
 | **Voice Agents** (instant outbound) | Places one reading call and scores it end to end | [`voice_agent.py`](backend/paathshaam/voice_agent.py), [`call_one.py`](backend/paathshaam/call_one.py) |
 | **Voice Agents** (campaigns and cohorts) | Calls a whole class in one evening, with Sarvam managing the dialling rate and retries | [`campaign.py`](backend/paathshaam/campaign.py), [`calls.py`](backend/paathshaam/calls.py) |
@@ -107,7 +122,7 @@ flowchart TB
         T["Sunita's phone or laptop"]
     end
 
-    subgraph app["PaathShaam - one FastAPI app"]
+    subgraph app["Paathshaam - one FastAPI app"]
         direction TB
         UI["4 screens, no build step<br/>frontend/"]
         API["paathshaam.api<br/>plan - approve - webhook - report"]
@@ -148,7 +163,7 @@ flowchart TB
 sequenceDiagram
     autonumber
     actor S as Sunita
-    participant A as PaathShaam
+    participant A as Paathshaam
     participant L as Sarvam 105B
     participant D as Document AI
     participant V as Voice Agents
@@ -248,7 +263,7 @@ flowchart LR
 ## The four screens
 
 The teacher's screens and the landing page share one palette, one set of
-typefaces and the same four word colours, so the page that explains PaathShaam
+typefaces and the same four word colours, so the page that explains Paathshaam
 and the page she works in are visibly the same thing. Every colour, typeface and
 the paper grain itself are custom properties at the top of
 [`frontend/app.css`](frontend/app.css).
@@ -294,7 +309,7 @@ This section describes the project honestly as of this commit.
 
 ### Built and running against the live Sarvam APIs
 
-- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, covered by 545 unit tests that need no key.
+- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, covered by 569 unit tests that need no key.
 - **Tonight's page:** Sarvam 105B reading the teacher's sentence, Document AI Parse on the real NCERT PDF, and cleanup that removes headers, page furniture and exercises from the page.
 - **The register photo:** Document AI Extract with its per-field confidence, checks on each row, spoken corrections, and a save that creates every child with no consent.
 - **Placing calls:** instant outbound calls and campaigns are both built against the live APIs, along with downloading and scoring each recording when the webhook arrives.
@@ -326,7 +341,7 @@ These came from reading the docs carefully while building, and each one changed 
 
 ## Children's privacy
 
-PaathShaam records children reading, so every rule below is enforced in code and covered by tests.
+Paathshaam records children reading, so every rule below is enforced in code and covered by tests.
 
 - **Consent comes first, from the parent's own voice.** A child is called only after their parent said yes on a consent call. The consent flag is set in exactly one place, from that call's webhook, and no route, button or demo mode can set it. Every number the app dials passes a consent filter in both SQL and Python, in line with India's DPDP Act 2023, which requires a parent's consent before a child's data is processed.
 - **"Stop" is permanent.** If anyone says stop on any call, every child on that number is removed for good, and coming back requires a new consent call rather than a button.
@@ -348,7 +363,7 @@ cp .env.example .env            # on Windows: copy .env.example .env
 
 cd backend
 python -m paathshaam.seed       # creates the demo class, Class 3B
-python -m pytest                # 545 tests, no key or network needed
+python -m pytest                # 569 tests, no key or network needed
 uvicorn paathshaam.api:app --reload --port 8000
 ```
 
@@ -356,7 +371,7 @@ Then open <http://127.0.0.1:8000>.
 
 | Address | What it is |
 |---|---|
-| `/` | the landing page: what PaathShaam is |
+| `/` | the landing page: what Paathshaam is |
 | `/app` | the teacher's own page, where she says tonight's page |
 | `/demo` | a shortcut straight to the demo class's morning list |
 | `/docs` | the API, as FastAPI documents it |
@@ -373,6 +388,24 @@ Setting `PAATHSHAAM_DEMO=1` in `.env` runs the full flow without placing any pho
 ### Running it for real
 
 Real calls also need an agent created in the Sarvam dashboard, a phone number approved through KYC, and a public tunnel so Sarvam can send finished calls back to the app. [`agent/README.md`](agent/README.md) walks through every dashboard step, and [`backend/README.md`](backend/README.md) is the full developer guide, with a command-line tool for each part of the loop.
+
+### Deploying the public demo
+
+The demo is static, so there is no server to run and no environment variable to set on the host.
+
+1. Rebuild the folder if anything in `frontend/` has changed: `cd backend && python -m paathshaam.export_demo`.
+2. Commit `demo-site/`, `vercel.json` and `.vercelignore`, and push to GitHub.
+3. On [vercel.com](https://vercel.com), sign in with GitHub and press **Add New… → Project**.
+4. Under **Import Git Repository**, find `paathshaam` and press **Import**. (If it is not listed, press **Adjust GitHub App Permissions** and give Vercel access to the repository.)
+5. On the configure screen:
+   - **Framework Preset:** `Other`.
+   - **Root Directory:** leave it as `./`, the repository root. Do **not** set it to `demo-site` — `vercel.json` lives at the root and is what points Vercel at `demo-site`, and Vercel only reads `vercel.json` from the root directory you choose.
+   - **Build and Output Settings:** leave everything off. There is no build command and no install command; `vercel.json` already sets `"outputDirectory": "demo-site"`.
+   - **Environment Variables:** add none. The demo needs no key, and nothing from `.env` is ever in the folder.
+6. Press **Deploy** and wait for the build to finish.
+7. Copy the deployment URL and paste it into the two `PASTE-YOUR-VERCEL-LINK-HERE` placeholders in this README — the **Live demo** line at the top, and the **live demo** link under [Click through it yourself](#click-through-it-yourself).
+
+Every later push to the default branch redeploys it.
 
 ---
 

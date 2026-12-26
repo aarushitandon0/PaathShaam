@@ -348,7 +348,7 @@ def test_the_landing_page_is_served_at_the_root(client):
     page = client.get("/")
 
     assert page.status_code == 200
-    assert "PaathShaam" in page.text
+    assert "Paathshaam" in page.text
     # The landing page's libraries and typefaces are kept in the repository, so
     # a slow CDN cannot take the demo down with it.
     assert "cdn.jsdelivr.net" not in page.text

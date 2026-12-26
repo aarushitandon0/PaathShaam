@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paathshaam — approve tonight</title>
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="demo-site.css">
+</head>
+<body>
+<aside class="demo-site-banner"><p><strong>This is a demo with a made-up class.</strong> It isn't connected to phones or to Sarvam, so no calls are placed and nothing is recorded. The real app runs from the <a href="https://github.com/aarushitandon0/paathshaam">GitHub repo</a>.</p></aside>
+
+<header class="site">
+  <h1><a href="app.html">पाठशाम</a></h1>
+  <p>Nothing is called until you press Approve.</p>
+  <nav><a href="app.html">Start again</a> <a href="index.html">What this is</a></nav>
+</header>
+
+<main>
+  <div class="banner demo" id="demo-banner" hidden>
+    <span aria-hidden="true">●</span>
+    <div>
+      <strong>Demo mode</strong>
+      <p>Approving will not ring anybody. The readings come from saved
+         recordings, or are made up from the page itself.</p>
+    </div>
+  </div>
+
+  <div class="banner bad" id="error" hidden>
+    <span aria-hidden="true">!</span>
+    <div><strong id="error-title">Something went wrong</strong><p id="error-body"></p></div>
+  </div>
+
+  <div class="banner bad" id="sample-banner" hidden>
+    <span aria-hidden="true">!</span>
+    <div>
+      <strong>This is not a textbook page</strong>
+      <p id="sample-body"></p>
+    </div>
+  </div>
+
+  <div class="banner good" id="done" hidden>
+    <span aria-hidden="true">✓</span>
+    <div>
+      <strong id="done-title">Tonight's calls are scheduled</strong>
+      <p id="done-body"></p>
+      <ul id="done-notes"></ul>
+    </div>
+  </div>
+
+  <div class="banner bad" id="late-banner" hidden>
+    <span aria-hidden="true">!</span>
+    <div>
+      <strong>That time has passed</strong>
+      <p id="late-body"></p>
+      <div class="row" style="margin-top: 12px">
+        <button class="primary" id="start-now">Start now</button>
+        <label for="new-time" class="muted">or at</label>
+        <input type="time" id="new-time" style="max-width: 9em">
+        <button id="move-to">Move tonight to this time</button>
+      </div>
+      <p class="muted" id="late-hours"></p>
+    </div>
+  </div>
+
+  <div class="banner" id="steps-banner" hidden>
+    <span aria-hidden="true">→</span>
+    <div>
+      <strong>Before this calls a real phone</strong>
+      <ul id="steps"></ul>
+    </div>
+  </div>
+
+  <h2 id="heading">Check this, then approve</h2>
+  <p class="lede" id="said"></p>
+
+  <dl class="facts">
+    <div><dt>Class</dt><dd id="f-class">—</dd></div>
+    <div><dt>Page</dt><dd id="f-page">—</dd></div>
+    <div><dt>Calls at</dt><dd id="f-time">—</dd></div>
+    <div><dt>Children</dt><dd id="f-children">—</dd></div>
+  </dl>
+
+  <section class="card">
+    <header>
+      <h3>What they will read</h3>
+      <span class="muted" id="passage-source"></span>
+    </header>
+    <p class="passage" id="passage"></p>
+  </section>
+
+  <section class="card">
+    <header>
+      <h3 id="to-call-heading">Who will be called</h3>
+      <span class="muted">consent checked</span>
+    </header>
+    <ul class="children" id="to-call"></ul>
+
+    <h3 id="not-called-heading" style="margin-top: 22px" hidden>Who will not be called</h3>
+    <ul class="children excluded" id="not-called" hidden></ul>
+  </section>
+
+  <section class="card" id="notes-card" hidden>
+    <header><h3>Worth knowing</h3></header>
+    <ul class="reasons" id="notes"></ul>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <button class="primary big" id="approve">Call tonight</button>
+      <a href="app.html" style="padding: 8px">Not yet</a>
+    </div>
+    <p class="muted" style="margin-top: 14px" id="approve-note">
+      One call per child on the list above. Nobody else is dialled.
+    </p>
+  </section>
+</main>
+
+<script src="static-demo.js"></script>
+<script src="app.js"></script>
+<script>
+const runId = params().get('run');
+const approveButton = document.getElementById('approve');
+
+function fact(id, value) { document.getElementById(id).textContent = value; }
+
+async function load() {
+  if (!runId) {
+    showError('No page to approve', 'Start from the first screen.');
+    approveButton.disabled = true;
+    return;
+  }
+
+  const settings = await getJSON('/api/settings').catch(() => null);
+  let plan;
+  try {
+    plan = await getJSON(`/api/runs/${runId}`);
+  } catch (err) {
+    showError('That page could not be loaded', err);
+    approveButton.disabled = true;
+    return;
+  }
+
+  showDemoBanner(plan.demo || (settings && settings.demo_mode));
+
+  const request = plan.run;
+  fact('f-class', plan.class.label);
+  fact('f-page', `Page ${request.page}`);
+  fact('f-time', `${request.call_time_label}, ${plan.call_date}`);
+  fact('f-children', `${plan.to_call.length} will be called`);
+
+  document.getElementById('said').textContent = request.transcript
+    ? `You said: “${request.transcript}”`
+    : 'Check the page, the time and the children below.';
+
+  document.getElementById('passage').textContent = plan.passage_text;
+  document.getElementById('passage-source').textContent =
+    `${plan.word_count} words · ${plan.passage_is_sample ? 'sample passage' : 'from the textbook'}`;
+
+  if (plan.passage_is_sample) {
+    document.getElementById('sample-banner').hidden = false;
+    document.getElementById('sample-body').textContent =
+      `Demo mode could not read the printed page, so a sample passage is `
+      + `standing in for page ${request.page}.`;
+  }
+
+  const toCall = document.getElementById('to-call');
+  toCall.innerHTML = '';
+  plan.to_call.forEach((child) => toCall.appendChild(childListItem(child)));
+  document.getElementById('to-call-heading').textContent =
+    `Who will be called (${plan.to_call.length})`;
+
+  if (plan.not_called.length) {
+    const list = document.getElementById('not-called');
+    list.innerHTML = '';
+    plan.not_called.forEach((child) => list.appendChild(childListItem(child)));
+    list.hidden = false;
+    const heading = document.getElementById('not-called-heading');
+    heading.textContent = `Who will not be called (${plan.not_called.length})`;
+    heading.hidden = false;
+  }
+
+  if (fillList(document.getElementById('notes'), plan.notes)) {
+    document.getElementById('notes-card').hidden = false;
+  }
+
+  if (settings && settings.blockers.length && !settings.demo_mode) {
+    fillList(document.getElementById('steps'), settings.blockers);
+    document.getElementById('steps-banner').hidden = false;
+  }
+
+  if (request.approved) {
+    approved({
+      mode: request.demo ? 'demo' : 'already approved',
+      scheduled: plan.to_call.length,
+      notes: [],
+      dashboard_steps: [],
+    }, `These calls were already scheduled at ${request.approved_at}.`);
+  }
+
+  if (!plan.to_call.length) {
+    approveButton.disabled = true;
+    document.getElementById('approve-note').textContent =
+      'Nobody in this class has consent yet, so there is nothing to call. '
+      + 'A parent has to say yes on a consent call first.';
+  }
+}
+
+function approved(result, line) {
+  const modes = {
+    campaign: 'One Sarvam campaign for the class. Sarvam retries a busy or '
+      + 'unanswered line itself.',
+    instant: 'One instant outbound call per child, going out now, with no '
+      + 'retries.',
+    demo: 'Demo mode: no call was placed and no number was dialled.',
+  };
+  document.getElementById('done-body').textContent =
+    line || `${result.scheduled} children. ${modes[result.mode] || ''}`;
+  fillList(document.getElementById('done-notes'), result.notes);
+  document.getElementById('done').hidden = false;
+  approveButton.disabled = true;
+  approveButton.textContent = 'Scheduled';
+
+  const link = document.createElement('a');
+  link.href = `report.html?run=${runId}`;
+  link.textContent = 'See the morning list →';
+  link.style.marginLeft = '14px';
+  approveButton.after(link);
+
+  if (result.dashboard_steps && result.dashboard_steps.length) {
+    fillList(document.getElementById('steps'), result.dashboard_steps);
+    document.getElementById('steps-banner').hidden = false;
+  }
+}
+
+/* Approving after the planned time is a question, not an error: a Sarvam
+   campaign starts itself at the time it was given and cannot be given one in
+   the past, so nothing is scheduled until she chooses. */
+function showLateChoice(detail) {
+  document.getElementById('late-body').textContent = detail.error;
+  document.getElementById('late-hours').textContent =
+    detail.options.start_now_is_inside_allowed_hours
+      ? `Starting now means the first call at ${detail.options.start_now_label}.`
+      : `Starting now would fall outside the ${detail.options.allowed_hours} `
+        + 'window a school may call a family in, so the calls would wait until '
+        + 'it opens.';
+  const startNow = document.getElementById('start-now');
+  startNow.textContent = `Start now (${detail.options.start_now_label})`;
+  document.getElementById('new-time').value = detail.options.start_now_label;
+  document.getElementById('late-banner').hidden = false;
+  approveButton.disabled = true;
+  approveButton.textContent = 'Call tonight';
+}
+
+async function sendApprove(when) {
+  hideError();
+  approveButton.textContent = 'Scheduling…';
+  const result = await postJSONDetail(
+    `/api/runs/${runId}/approve`, when ? { when } : {});
+  if (result.ok) {
+    document.getElementById('late-banner').hidden = true;
+    approved(result.body);
+    return;
+  }
+  if (result.status === 409 && result.detail
+      && result.detail.code === 'start_time_passed') {
+    showLateChoice(result.detail);
+    return;
+  }
+  throw new Error(detailToText(result.detail, `${result.status}`));
+}
+
+async function approveWith(when, button) {
+  const label = button.textContent;
+  button.disabled = true;
+  try {
+    await sendApprove(when);
+  } catch (err) {
+    showError('Nothing was scheduled', err);
+    button.disabled = false;
+    button.textContent = label;
+    approveButton.disabled = false;
+    approveButton.textContent = 'Call tonight';
+  }
+}
+
+approveButton.addEventListener('click', () => approveWith(null, approveButton));
+
+document.getElementById('start-now').addEventListener('click', (event) =>
+  approveWith('now', event.currentTarget));
+
+document.getElementById('move-to').addEventListener('click', (event) => {
+  const value = document.getElementById('new-time').value;
+  if (!value) {
+    showError('No time given', 'Pick a time, or press Start now.');
+    return;
+  }
+  approveWith(value, event.currentTarget);
+});
+
+load();
+</script>
+</body>
+</html>

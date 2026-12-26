@@ -1,0 +1,72 @@
+{
+  "children": [
+    {
+      "class_id": 1,
+      "consent": true,
+      "consent_at": "2026-12-26T17:00:30",
+      "consent_call": null,
+      "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
+      "id": 1,
+      "language_code": "hi-IN",
+      "may_be_called": true,
+      "name": "Aarav",
+      "parent_phone_masked": "···0001",
+      "stopped": false,
+      "why_not_called": ""
+    },
+    {
+      "class_id": 1,
+      "consent": true,
+      "consent_at": "2026-12-26T17:00:30",
+      "consent_call": null,
+      "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
+      "id": 2,
+      "language_code": "hi-IN",
+      "may_be_called": true,
+      "name": "Diya",
+      "parent_phone_masked": "···0002",
+      "stopped": false,
+      "why_not_called": ""
+    },
+    {
+      "class_id": 1,
+      "consent": true,
+      "consent_at": "2026-12-26T17:00:30",
+      "consent_call": null,
+      "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
+      "id": 3,
+      "language_code": "hi-IN",
+      "may_be_called": true,
+      "name": "Kabir",
+      "parent_phone_masked": "···0003",
+      "stopped": false,
+      "why_not_called": ""
+    },
+    {
+      "class_id": 1,
+      "consent": false,
+      "consent_at": null,
+      "consent_call": null,
+      "consent_note": "placeholder number: set PAATHSHAAM_DEMO_PHONE_4 in .env",
+      "id": 4,
+      "language_code": "hi-IN",
+      "may_be_called": false,
+      "name": "Meera",
+      "parent_phone_masked": "···0004",
+      "stopped": false,
+      "why_not_called": "no consent call yet, or the parent said no"
+    }
+  ],
+  "class": {
+    "class_number": 3,
+    "id": 1,
+    "label": "Class 3B",
+    "language_code": "hi-IN",
+    "name": "Class 3B",
+    "school_name": "Zilla Parishad School",
+    "section": "B",
+    "teacher_name": "Sunita madam"
+  },
+  "needing_consent": 1,
+  "will_be_called": 3
+}

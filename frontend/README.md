@@ -4,6 +4,13 @@ One landing page and four teacher screens, no framework and no build step. The
 backend serves this folder, so there is nothing to compile and nothing to deploy
 separately.
 
+**This folder is the only copy.** The public demo at `demo-site/` is generated
+from it by `backend/paathshaam/export_demo.py`, which copies these files,
+rewrites the three absolute links, adds the demo banner and loads a shim that
+answers every `/api/...` fetch out of `demo-site/data/`. After changing anything
+here, rebuild it with `cd backend && python -m paathshaam.export_demo`, and never
+edit anything inside `demo-site/`.
+
 ```
 cd backend
 uvicorn paathshaam.api:app --reload --port 8000
@@ -11,7 +18,7 @@ uvicorn paathshaam.api:app --reload --port 8000
 
 | Address | File | Screen |
 |---|---|---|
-| `/` | `landing.html` | **What PaathShaam is.** A scroll-told page: the street at dusk, one child's reading turning into marked words, and the morning notebook. Both "See the demo class" buttons go to `/demo`. |
+| `/` | `landing.html` | **What Paathshaam is.** A scroll-told page: the street at dusk, one child's reading turning into marked words, and the morning notebook. Both "See the demo class" buttons go to `/demo`. |
 | `/demo` | — | A redirect to the demo class's newest morning list, or to `/app` with a line saying how to make one when there is no evening yet. |
 | `/app` | `app.html` | **Say tonight's page.** She types or speaks one sentence. Each class on the register links to its own list, and the last few evenings are listed underneath. |
 | | `class.html?class=1` | **The class list.** Photograph the register page and check the rows Document AI read off it, fixing one by saying "roll 12, number 98765 43210"; then who may be called and who has not answered a consent call, with **Ask for consent** for one child or for everyone still to answer. |

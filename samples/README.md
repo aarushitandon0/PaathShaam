@@ -45,7 +45,7 @@ is never committed, and the real pipeline deletes it once the reading is scored.
 `class_register_sample.png` is one page of a class register, drawn by
 `make_register.py`. **Every name and every number on it is invented**, and the
 numbers follow India's usual placeholder pattern so nobody mistakes one for a
-real family's. Nothing in PaathShaam dials a number that came off a photo
+real family's. Nothing in Paathshaam dials a number that came off a photo
 anyway: a child added from the register starts with no consent, and only a
 parent's own yes on a consent call changes that.
 

@@ -1,0 +1,16 @@
+{
+  "classes": [
+    {
+      "children": 4,
+      "class_number": 3,
+      "consented": 3,
+      "id": 1,
+      "label": "Class 3B",
+      "language_code": "hi-IN",
+      "name": "Class 3B",
+      "school_name": "Zilla Parishad School",
+      "section": "B",
+      "teacher_name": "Sunita madam"
+    }
+  ]
+}

@@ -1,0 +1,585 @@
+{
+  "accuracy": 0.9841269841269841,
+  "child": {
+    "id": 2,
+    "name": "Diya"
+  },
+  "counts": {
+    "correct": 62,
+    "skipped": 0,
+    "total": 66,
+    "unsure": 3,
+    "wrong": 1
+  },
+  "demo": true,
+  "note": "",
+  "notes": [
+    "DEMO MODE: this reading was not spoken by a child. It is made up from the page itself so the screens have something to show, and it is marked 'simulated' everywhere it appears."
+  ],
+  "practice_words": [
+    "एक"
+  ],
+  "reading_seconds": 51.66666666666667,
+  "reasons": [],
+  "run": {
+    "approved": true,
+    "approved_at": "2026-12-26T17:00:31",
+    "book_id": "",
+    "call_at": "2026-12-26T19:00",
+    "call_time_label": "7:00 pm",
+    "campaign_id": null,
+    "class_id": 1,
+    "created_at": "2026-12-26T17:00:30",
+    "demo": true,
+    "id": 1,
+    "language_code": "hi-IN",
+    "notes": [
+      "the demo site stands in for Sarvam 105B here, so no key is needed",
+      "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page.",
+      "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
+      "Aarav: simulated at 38 wcpm",
+      "Diya: simulated at 72 wcpm",
+      "Kabir: simulated at 64 wcpm"
+    ],
+    "page": 32,
+    "passage_source": "sample:hindi_class3_baag.txt",
+    "passage_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+    "status": "done",
+    "subject": "Hindi",
+    "transcript": "Class 3B, Hindi, page 32, aaj shaam saat baje"
+  },
+  "source": "simulated",
+  "status": "on track",
+  "target": 60.0,
+  "wcpm": 72.0,
+  "words": [
+    {
+      "heard": "हमारे",
+      "index": 0,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "हमारे"
+    },
+    {
+      "heard": "गाँव",
+      "index": 1,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "गाँव"
+    },
+    {
+      "heard": "में",
+      "index": 2,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "में"
+    },
+    {
+      "heard": "एई",
+      "index": 3,
+      "reason": "simulated: the child said a different word",
+      "similarity": 0.45,
+      "status": "wrong",
+      "word": "एक"
+    },
+    {
+      "heard": "छोटा",
+      "index": 4,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "छोटा"
+    },
+    {
+      "heard": "बाग",
+      "index": 5,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "बाग"
+    },
+    {
+      "heard": "है",
+      "index": 6,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "है।"
+    },
+    {
+      "heard": "उस",
+      "index": 7,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "उस"
+    },
+    {
+      "heard": "बाग",
+      "index": 8,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "बाग"
+    },
+    {
+      "heard": "में",
+      "index": 9,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "में"
+    },
+    {
+      "heard": "आम",
+      "index": 10,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "आम"
+    },
+    {
+      "heard": "और",
+      "index": 11,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "और"
+    },
+    {
+      "heard": "अमरूद",
+      "index": 12,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "अमरूद"
+    },
+    {
+      "heard": "के",
+      "index": 13,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "के"
+    },
+    {
+      "heard": "पेड",
+      "index": 14,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "पेड़"
+    },
+    {
+      "heard": "हैं",
+      "index": 15,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "हैं।"
+    },
+    {
+      "heard": "सुबहसुबह",
+      "index": 16,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "सुबह-सुबह"
+    },
+    {
+      "heard": "बच्चे",
+      "index": 17,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "बच्चे"
+    },
+    {
+      "heard": "वहाँ",
+      "index": 18,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "वहाँ"
+    },
+    {
+      "heard": "खेलने",
+      "index": 19,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "खेलने"
+    },
+    {
+      "heard": "जाते",
+      "index": 20,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "जाते"
+    },
+    {
+      "heard": "हैं",
+      "index": 21,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "हैं।"
+    },
+    {
+      "heard": "एक",
+      "index": 22,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "एक"
+    },
+    {
+      "heard": "दिन",
+      "index": 23,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "दिन"
+    },
+    {
+      "heard": "आरव",
+      "index": 24,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "आरव"
+    },
+    {
+      "heard": "ने",
+      "index": 25,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "ने"
+    },
+    {
+      "heard": "बाग",
+      "index": 26,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "बाग"
+    },
+    {
+      "heard": "में",
+      "index": 27,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "में"
+    },
+    {
+      "heard": "एक",
+      "index": 28,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "एक"
+    },
+    {
+      "heard": "चिडिया",
+      "index": 29,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "चिड़िया"
+    },
+    {
+      "heard": "देखी",
+      "index": 30,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "देखी।"
+    },
+    {
+      "heard": "आिडिया",
+      "index": 31,
+      "reason": "simulated: too close to call, so never marked wrong",
+      "similarity": 0.72,
+      "status": "unsure",
+      "word": "चिड़िया"
+    },
+    {
+      "heard": "का",
+      "index": 32,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "का"
+    },
+    {
+      "heard": "घोंसला",
+      "index": 33,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "घोंसला"
+    },
+    {
+      "heard": "पेड",
+      "index": 34,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "पेड़"
+    },
+    {
+      "heard": "की",
+      "index": 35,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "की"
+    },
+    {
+      "heard": "ऊँची",
+      "index": 36,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "ऊँची"
+    },
+    {
+      "heard": "डाल",
+      "index": 37,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "डाल"
+    },
+    {
+      "heard": "पए",
+      "index": 38,
+      "reason": "simulated: too close to call, so never marked wrong",
+      "similarity": 0.72,
+      "status": "unsure",
+      "word": "पर"
+    },
+    {
+      "heard": "था",
+      "index": 39,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "था।"
+    },
+    {
+      "heard": "उसमें",
+      "index": 40,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "उसमें"
+    },
+    {
+      "heard": "तीन",
+      "index": 41,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "तीन"
+    },
+    {
+      "heard": "छोटे",
+      "index": 42,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "छोटे"
+    },
+    {
+      "heard": "बच्चे",
+      "index": 43,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "बच्चे"
+    },
+    {
+      "heard": "थे",
+      "index": 44,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "थे।"
+    },
+    {
+      "heard": "आरव",
+      "index": 45,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "आरव"
+    },
+    {
+      "heard": "आोज",
+      "index": 46,
+      "reason": "simulated: too close to call, so never marked wrong",
+      "similarity": 0.72,
+      "status": "unsure",
+      "word": "रोज़"
+    },
+    {
+      "heard": "उनके",
+      "index": 47,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "उनके"
+    },
+    {
+      "heard": "लिए",
+      "index": 48,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "लिए"
+    },
+    {
+      "heard": "पानी",
+      "index": 49,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "पानी"
+    },
+    {
+      "heard": "रखने",
+      "index": 50,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "रखने"
+    },
+    {
+      "heard": "लगा",
+      "index": 51,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "लगा।"
+    },
+    {
+      "heard": "धीरेधीरे",
+      "index": 52,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "धीरे-धीरे"
+    },
+    {
+      "heard": "चिडिया",
+      "index": 53,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "चिड़िया"
+    },
+    {
+      "heard": "उससे",
+      "index": 54,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "उससे"
+    },
+    {
+      "heard": "डरना",
+      "index": 55,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "डरना"
+    },
+    {
+      "heard": "भूल",
+      "index": 56,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "भूल"
+    },
+    {
+      "heard": "गई",
+      "index": 57,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "गई।"
+    },
+    {
+      "heard": "अब",
+      "index": 58,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "अब"
+    },
+    {
+      "heard": "वह",
+      "index": 59,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "वह"
+    },
+    {
+      "heard": "आरव",
+      "index": 60,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "आरव"
+    },
+    {
+      "heard": "को",
+      "index": 61,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "को"
+    },
+    {
+      "heard": "देखकर",
+      "index": 62,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "देखकर"
+    },
+    {
+      "heard": "चहचहाने",
+      "index": 63,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "चहचहाने"
+    },
+    {
+      "heard": "लगती",
+      "index": 64,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "लगती"
+    },
+    {
+      "heard": "है",
+      "index": 65,
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
+      "word": "है।"
+    }
+  ]
+}

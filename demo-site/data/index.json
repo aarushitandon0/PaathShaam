@@ -1,0 +1,27 @@
+{
+  "built_by": "backend/paathshaam/export_demo.py",
+  "class_id": 1,
+  "files": [
+    "class-1-children.json",
+    "class-1-register.json",
+    "classes.json",
+    "run-1-child-1.json",
+    "run-1-child-2.json",
+    "run-1-child-3.json",
+    "run-1-report.json",
+    "run-1.json",
+    "runs.json",
+    "settings.json"
+  ],
+  "morning_list": "report.html?run=1",
+  "notes": [
+    "Every screen's data here was produced by running the real pipeline in demo mode, with no API key and no phone line.",
+    "Three of the four children are marked as consented for the demo, with the reason on each row. Meera is left without consent on purpose: she is the one who proves the rule, and she appears on no call list.",
+    "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
+    "Aarav: simulated at 38 wcpm",
+    "Diya: simulated at 72 wcpm",
+    "Kabir: simulated at 64 wcpm",
+    "Every reading on this list is simulated from the page itself and is labelled 'simulated'. Put a scored reading in samples/readings/ and run this again to include a real one."
+  ],
+  "run_id": 1
+}

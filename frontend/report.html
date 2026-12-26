@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PaathShaam — this morning</title>
+<title>Paathshaam — this morning</title>
 <link rel="stylesheet" href="vendor/fonts.css">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -71,6 +71,8 @@
 <script>
 const runId = params().get('run');
 const target = { value: 60 };
+/** Set from the report itself, before the rows are drawn. */
+const view = { demo: false };
 
 /** One row of the morning list, as a <details> that opens into the page. */
 function reportRow(row) {
@@ -91,11 +93,20 @@ function reportRow(row) {
   pill.textContent = row.status;
   summary.appendChild(pill);
 
+  /* Where each reading came from, in plain words. In demo mode a reading is
+     either made up from the page, or scored from a saved recording of a real
+     child by the real engine - and those two must never look alike. Outside
+     demo mode every reading is a real call, so the label would be noise. */
   if (row.source === 'simulated') {
     const demo = document.createElement('span');
     demo.className = 'pill demo';
     demo.textContent = 'simulated';
     summary.appendChild(demo);
+  } else if (view.demo && row.source === 'recording') {
+    const real = document.createElement('span');
+    real.className = 'pill demo';
+    real.textContent = 'real reading, scored by Saaras';
+    summary.appendChild(real);
   }
 
   if (row.wcpm !== null && row.wcpm !== undefined) {
@@ -254,6 +265,7 @@ async function load() {
   }
 
   showDemoBanner(report.demo);
+  view.demo = Boolean(report.demo);
   target.value = report.target;
 
   document.getElementById('heading').textContent =

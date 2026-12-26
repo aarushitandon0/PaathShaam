@@ -1,0 +1,45 @@
+# What Vercel must never be handed.
+#
+# Vercel only *serves* `outputDirectory` (demo-site/, set in vercel.json), but
+# it uploads the repository to build from. Nothing below is needed to serve a
+# folder of static files, and some of it must never leave this machine, so none
+# of it is uploaded at all.
+
+# Secrets and anything shaped like them.
+.env
+.env.*
+!.env.example
+
+# The class list and the readings: children's names, parents' numbers, and
+# what each parent said on their consent call.
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Children's audio.
+recordings/
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.opus
+*.flac
+
+# Textbook PDFs, which are not ours to redistribute, and their page cache.
+textbooks/
+
+# The app itself. The demo site is static: there is no backend to deploy.
+backend/
+agent/
+frontend/
+samples/
+docs/
+out/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/

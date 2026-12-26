@@ -1,0 +1,28 @@
+{
+  "runs": [
+    {
+      "approved": false,
+      "approved_at": null,
+      "book_id": "",
+      "call_at": "2026-12-26T19:00",
+      "call_time_label": "7:00 pm",
+      "campaign_id": null,
+      "class_id": 1,
+      "class_label": "Class 3B",
+      "created_at": "2026-12-26T17:00:30",
+      "demo": true,
+      "id": 1,
+      "language_code": "hi-IN",
+      "notes": [
+        "the demo site stands in for Sarvam 105B here, so no key is needed",
+        "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page."
+      ],
+      "page": 32,
+      "passage_source": "sample:hindi_class3_baag.txt",
+      "passage_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+      "status": "draft",
+      "subject": "Hindi",
+      "transcript": "Class 3B, Hindi, page 32, aaj shaam saat baje"
+    }
+  ]
+}

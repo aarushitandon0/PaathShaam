@@ -1,0 +1,154 @@
+{
+  "class": {
+    "class_number": 3,
+    "id": 1,
+    "label": "Class 3B",
+    "language_code": "hi-IN",
+    "name": "Class 3B",
+    "school_name": "Zilla Parishad School",
+    "section": "B",
+    "teacher_name": "Sunita madam"
+  },
+  "counts": {
+    "didn't pick up": 0,
+    "needs help": 1,
+    "on track": 2,
+    "still waiting": 0,
+    "unsure, listen again": 0
+  },
+  "demo": true,
+  "headline": "1 need help today: Aarav.",
+  "not_called": [
+    {
+      "class_id": 1,
+      "consent": false,
+      "consent_at": null,
+      "consent_note": "placeholder number: set PAATHSHAAM_DEMO_PHONE_4 in .env",
+      "id": 4,
+      "language_code": "hi-IN",
+      "may_be_called": false,
+      "name": "Meera",
+      "parent_phone_masked": "···0004",
+      "stopped": false,
+      "why_not_called": "no consent call yet, or the parent said no"
+    }
+  ],
+  "notes": [
+    "the demo site stands in for Sarvam 105B here, so no key is needed",
+    "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page.",
+    "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
+    "Aarav: simulated at 38 wcpm",
+    "Diya: simulated at 72 wcpm",
+    "Kabir: simulated at 64 wcpm"
+  ],
+  "rows": [
+    {
+      "accuracy": 0.831,
+      "child_id": 1,
+      "counts": {
+        "correct": 54,
+        "skipped": 2,
+        "total": 66,
+        "unsure": 1,
+        "wrong": 9
+      },
+      "name": "Aarav",
+      "needs_help_first": true,
+      "note": "",
+      "practice_words": [
+        "बाग",
+        "के",
+        "पेड़",
+        "हैं",
+        "एक",
+        "में",
+        "उनके",
+        "भूल"
+      ],
+      "reading_id": 1,
+      "reasons": [
+        "38 words correct per minute, below the target of 60"
+      ],
+      "source": "simulated",
+      "status": "needs help",
+      "target": 60.0,
+      "wcpm": 38.0
+    },
+    {
+      "accuracy": 0.952,
+      "child_id": 3,
+      "counts": {
+        "correct": 60,
+        "skipped": 1,
+        "total": 66,
+        "unsure": 3,
+        "wrong": 2
+      },
+      "name": "Kabir",
+      "needs_help_first": false,
+      "note": "",
+      "practice_words": [
+        "एक",
+        "पानी",
+        "रखने"
+      ],
+      "reading_id": 3,
+      "reasons": [],
+      "source": "simulated",
+      "status": "on track",
+      "target": 60.0,
+      "wcpm": 64.0
+    },
+    {
+      "accuracy": 0.984,
+      "child_id": 2,
+      "counts": {
+        "correct": 62,
+        "skipped": 0,
+        "total": 66,
+        "unsure": 3,
+        "wrong": 1
+      },
+      "name": "Diya",
+      "needs_help_first": false,
+      "note": "",
+      "practice_words": [
+        "एक"
+      ],
+      "reading_id": 2,
+      "reasons": [],
+      "source": "simulated",
+      "status": "on track",
+      "target": 60.0,
+      "wcpm": 72.0
+    }
+  ],
+  "run": {
+    "approved": true,
+    "approved_at": "2026-12-26T17:00:31",
+    "book_id": "",
+    "call_at": "2026-12-26T19:00",
+    "call_time_label": "7:00 pm",
+    "campaign_id": null,
+    "class_id": 1,
+    "created_at": "2026-12-26T17:00:30",
+    "demo": true,
+    "id": 1,
+    "language_code": "hi-IN",
+    "notes": [
+      "the demo site stands in for Sarvam 105B here, so no key is needed",
+      "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page.",
+      "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
+      "Aarav: simulated at 38 wcpm",
+      "Diya: simulated at 72 wcpm",
+      "Kabir: simulated at 64 wcpm"
+    ],
+    "page": 32,
+    "passage_source": "sample:hindi_class3_baag.txt",
+    "passage_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+    "status": "done",
+    "subject": "Hindi",
+    "transcript": "Class 3B, Hindi, page 32, aaj shaam saat baje"
+  },
+  "target": 60.0
+}

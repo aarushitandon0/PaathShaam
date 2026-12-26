@@ -1,0 +1,61 @@
+/* The demo banner and the notes on the buttons that do nothing here.
+ *
+ * Written by backend/paathshaam/export_demo.py - edit it there, not here.
+ *
+ * Two shades, because the demo spans two palettes: the app screens are the
+ * daytime paper of app.css, whose own tokens this borrows so dark mode comes
+ * free, and the landing page is the night of its own stylesheet, which this
+ * matches with the same deep teal and chalk.
+ */
+
+.demo-site-banner {
+  margin: 0;
+  padding: 10px clamp(18px, 4vw, 48px);
+  background: var(--card-sunk, #f2ecdd);
+  color: var(--ink, #1c2a5e);
+  border-bottom: 1px solid var(--line-strong, #c8bfa8);
+  font-family: var(--sans, "Hind", system-ui, sans-serif);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  position: relative;
+  z-index: 20;
+}
+
+.demo-site-banner p { margin: 0 auto; max-width: 820px; }
+.demo-site-banner strong { font-weight: 600; }
+
+.demo-site-banner a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+/* The landing page's night, so the banner reads as part of that design. */
+.demo-site-banner.night {
+  background: #123033;
+  color: #a9bdb6;
+  border-bottom: 1px solid #2c5250;
+  font-family: "Hind", "Noto Sans Devanagari", system-ui, sans-serif;
+}
+
+.demo-site-banner.night strong { color: #eef1e6; }
+.demo-site-banner.night a { color: #ffcf73; }
+.demo-site-banner.night p { max-width: 1240px; }
+
+/* What a button says instead of doing its job. */
+.demo-site-note {
+  flex-basis: 100%;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--quiet, #8a6a14);
+  background: var(--quiet-soft, #f6ecd2);
+  color: var(--accent-ink, #5c4208);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  border-radius: 2px;
+}
+
+.demo-site-note a { color: inherit; font-weight: 600; }
+
+@media (max-width: 560px) {
+  .demo-site-banner { font-size: 0.8rem; }
+}

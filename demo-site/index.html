@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paathshaam</title>
+<meta name="claude:search" content="A scroll-driven landing page for Paathshaam, a hackathon project in which every child in a government school class reads the day's textbook page aloud on an evening phone call and the teacher gets a list of who needs help the next morning. It moves from a dusk street where windows light up as the calls go out, through a feature phone whose voice turns into words on a textbook page, to a lined notebook page with red pen circles. Editorial serif type, deep teal night and notebook paper.">
+<link rel="stylesheet" href="vendor/fonts.css">
+<style>
+:root{
+  color-scheme:dark;
+  --night:#0d2226; --night-2:#123033; --house:#173a3a; --house-2:#1c4342; --line:#2c5250;
+  --glow:#ffcf73; --tube:#e6f6f2; --moon:#f3ecd6;
+  --chalk:#eef1e6; --chalk-2:#a9bdb6;
+  --paper:#fbf8f0; --desk:#ebe4d3; --rule:#b3c7e8; --margin:#e47a6e;
+  --ink:#1c2a5e; --ink-2:#4c5880; --pen:#cf2d22; --ok:#2b7a4b; --unsure:#737373;
+  --serif:'Fraunces', 'Tiro Devanagari Hindi', Georgia, serif;
+  --deva:'Tiro Devanagari Hindi', 'Noto Serif Devanagari', serif;
+  --sans:'Hind', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --hand:'Kalam', 'Hind', cursive;
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:0}
+body{margin:0;background:var(--night);color:var(--chalk);font:17px/1.6 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+h1,h2,h3{font-family:var(--serif);font-weight:350;letter-spacing:-.015em;margin:0}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(18px,4vw,48px)}
+.grain{position:fixed;inset:0;pointer-events:none;z-index:50;opacity:.09;mix-blend-mode:soft-light;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* nav */
+nav{position:absolute;top:0;left:0;right:0;z-index:10}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:24px;flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:10px;text-decoration:none}
+.brand b{font-family:var(--deva);font-weight:400;font-size:28px}
+.brand span{font-family:var(--serif);font-style:italic;font-size:17px;color:var(--chalk-2)}
+.links{display:flex;gap:26px;align-items:center;font-size:15px;flex-wrap:wrap}
+.links a{text-decoration:none;position:relative;padding:6px 0}
+.links a::after,.u::after{content:'';position:absolute;left:0;right:0;bottom:2px;height:1.5px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .45s cubic-bezier(.6,0,.2,1)}
+.links a:hover::after,.u:hover::after{transform:scaleX(1);transform-origin:left}
+.pill{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 22px;border-radius:40px;background:var(--glow);color:#2a1d05;font-weight:600;font-size:16px;text-decoration:none;will-change:transform}
+.pill i{display:inline-block;width:18px;height:1.5px;background:currentColor;position:relative;transition:width .35s ease}
+.pill i::after{content:'';position:absolute;right:-1px;top:-4px;width:8px;height:8px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg)}
+.pill:hover i{width:30px}
+.links .pill{min-height:42px;font-size:14px;padding:0 18px}
+
+/* hero */
+#hero{position:relative;height:100vh;min-height:660px;overflow:hidden;background:var(--night)}
+#scene{position:absolute;inset:0;width:100%;height:100%}
+.hero-copy{position:relative;z-index:3;padding-top:clamp(96px,13vh,150px);display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:40px;align-items:start}
+/* The name is the biggest thing on the first screen; the line under it is a
+   plain sentence, not a headline. */
+.namemark b{display:block;font-family:var(--deva);font-weight:400;font-size:clamp(58px,10.5vw,152px);line-height:.92;letter-spacing:-.01em}
+.namemark span{display:block;font-family:var(--serif);font-style:italic;font-weight:300;font-size:clamp(22px,3.1vw,46px);line-height:1.05;color:var(--chalk-2)}
+.hero-copy h1{font-size:clamp(18px,2.1vw,30px);line-height:1.38;font-weight:400;font-family:var(--sans);letter-spacing:0;max-width:30em;margin-top:clamp(14px,2vh,26px)}
+.hero-copy h1 em{font-style:italic;font-weight:300}
+.side{padding-top:14px;display:flex;flex-direction:column;gap:22px}
+.side p{font-size:17px;color:var(--chalk-2);max-width:380px}
+.clock{display:flex;flex-direction:column;gap:2px}
+.clock .example{font-size:13px;color:var(--chalk-2);margin-top:6px;max-width:21em}
+.clock b{font-family:var(--serif);font-weight:300;font-size:56px;line-height:1;font-variant-numeric:tabular-nums lining-nums}
+.clock b small{font-size:20px;font-style:italic;margin-left:6px}
+.clock span{font-size:15px;color:var(--glow)}
+.hint{position:absolute;z-index:3;left:50%;bottom:22px;transform:translateX(-50%);font-size:13px;color:var(--chalk-2);display:flex;flex-direction:column;align-items:center;gap:8px}
+.hint s{display:block;width:1px;height:38px;background:linear-gradient(var(--chalk-2),transparent);text-decoration:none}
+
+/* scene default (finished) states */
+.pane-lit{opacity:1}.glow{opacity:.85}.ring{opacity:0}
+#dusk{opacity:0}
+
+/* story */
+#story{padding:clamp(90px,14vh,160px) 0}
+.story{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(30px,6vw,90px);align-items:start}
+.story .big{font-family:var(--serif);font-size:clamp(26px,2.9vw,40px);line-height:1.22;font-weight:330}
+.story .big + .big{margin-top:1.1em;color:var(--chalk-2)}
+.mark-u{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M2 12C40 5 90 15 130 9 160 5 185 11 198 7' fill='none' stroke='%23ff8a7a' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 0 100% / 100% .42em;padding-bottom:.08em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.note{font-family:var(--hand);color:#ff8a7a;font-size:clamp(22px,2.2vw,30px);line-height:1.3;position:relative;margin-top:clamp(60px,18vh,220px);transform:rotate(-4deg)}
+.note svg{display:block;width:150px;height:90px;margin:6px 0 0 30px;overflow:visible}
+.draw{stroke-dasharray:1;stroke-dashoffset:0}
+
+/* the call */
+#call{position:relative;background:var(--night-2);overflow:hidden}
+.call-in{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:48px 0}
+.call-head{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px;align-items:end;margin-bottom:clamp(22px,4vh,44px)}
+.call-head h2{font-size:clamp(28px,3.3vw,50px);line-height:1.02}
+.call-head p{color:var(--chalk-2);font-size:16px}
+.stage{display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1.5fr);gap:clamp(16px,3vw,40px);align-items:center}
+#phone{width:200px;height:auto;overflow:visible}
+#wave{width:100%;height:150px;overflow:visible}
+.tbook{background:var(--paper);color:var(--ink);border-radius:4px;padding:26px 30px 22px;box-shadow:0 30px 70px rgba(0,0,0,.4);transform:rotate(-1.2deg)}
+.tbook .meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--ink-2);margin-bottom:10px}
+.passage{font-family:var(--deva);font-size:clamp(24px,2.3vw,32px);line-height:1.85;display:flex;flex-wrap:wrap;gap:0 .42em;color:var(--ink)}
+.wd{position:relative;display:inline-block}
+.wd .fly{display:inline-block;position:relative;z-index:1}
+.wd .mk{position:absolute;left:-3px;right:-3px;transform-origin:left center}
+.wd.g{color:var(--ok)}.wd.g .mk{bottom:.32em;height:2px;background:var(--ok)}
+.wd.r{color:var(--pen)}.wd.r .mk{top:.32em;bottom:.3em;background:#fde2dc;z-index:0;border-radius:3px}
+.wd.s{color:var(--unsure)}.wd.s .mk{top:52%;height:2px;background:var(--unsure);z-index:2}
+.wd.u{color:var(--unsure)}.wd.u .mk{bottom:.32em;height:0;border-bottom:2px dotted var(--unsure)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;padding-top:12px;border-top:1px dashed #d5ccb6;font-size:14px;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{display:inline-block;width:18px;height:10px;border-radius:2px}
+.score{margin-top:10px;font-size:15px;color:var(--ink)}
+.sample{font-size:13px;color:var(--chalk-2);margin-top:18px}
+
+/* morning */
+#morning{position:relative;background:var(--desk);color:var(--ink);overflow:hidden}
+.night-cover{position:absolute;inset:0;background:var(--night-2);z-index:1;display:flex;align-items:center;opacity:0;pointer-events:none}
+.night-cover p{font-family:var(--serif);font-size:clamp(30px,4vw,58px);line-height:1.08;max-width:900px;color:var(--chalk);font-weight:320}
+.morning-in{position:relative;z-index:2;min-height:100vh;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(24px,5vw,70px);align-items:center;padding:80px 0}
+.book{position:relative;background:var(--paper);border-radius:3px;box-shadow:0 2px 0 #ddd3bd,0 40px 80px rgba(70,52,20,.22);padding:26px 30px 26px 84px;background-image:repeating-linear-gradient(180deg,transparent 0 41px,var(--rule) 41px 42px);background-position:0 18px;transform:rotate(-.8deg)}
+.book::before{content:'';position:absolute;top:0;bottom:0;left:62px;width:2px;background:var(--margin)}
+.book::after{content:'';position:absolute;top:0;bottom:0;left:66px;width:1px;background:var(--margin);opacity:.5}
+.hl{font-family:var(--hand);font-size:21px;line-height:42px;color:var(--ink);clip-path:inset(0 0 0 0)}
+.hl.date{font-size:17px;color:var(--ink-2)}
+.row{display:flex;align-items:center;gap:16px;min-height:42px;flex-wrap:wrap}
+.row .nm{font-family:var(--hand);font-weight:700;font-size:21px;width:84px}
+.row .wpm{font-family:var(--hand);font-size:16px;color:var(--ink-2);width:112px;white-space:nowrap}
+.row .ws{display:flex;gap:18px;flex-wrap:wrap}
+.cw{position:relative;font-family:var(--deva);font-size:21px;padding:0 6px}
+.cw svg{position:absolute;left:-8px;top:-5px;width:calc(100% + 16px);height:calc(100% + 10px);overflow:visible}
+.mnote{position:absolute;right:18px;top:196px;font-family:var(--hand);color:var(--pen);font-size:20px;line-height:1.2;transform:rotate(4deg);text-align:center;width:150px}
+.mnote svg{display:block;width:90px;height:60px;margin:2px auto 0;overflow:visible}
+.mcap h2{font-size:clamp(30px,3.4vw,50px);line-height:1.02;margin-bottom:18px;color:var(--ink)}
+.mcap p{color:var(--ink-2);font-size:17px}
+.mcap .sample{color:var(--ink-2)}
+
+/* evening steps */
+#how{background:var(--desk);color:var(--ink);padding:clamp(90px,14vh,150px) 0;position:relative;overflow:hidden}
+#how h2{font-size:clamp(34px,4.4vw,64px);line-height:1;max-width:900px}
+.path{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.steps{position:relative;margin-top:70px;display:grid;gap:clamp(50px,9vh,110px)}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(20px,4vw,60px);align-items:start;max-width:1000px}
+.step:nth-child(2){margin-left:auto}
+.step:nth-child(3){margin-left:12%}
+.step .t{font-family:var(--serif);font-weight:300;font-size:clamp(64px,9vw,140px);line-height:.85;letter-spacing:-.04em;color:var(--ink);white-space:nowrap}
+.step .t small{font-size:.28em;font-style:italic;letter-spacing:0;margin-left:.15em}
+.step .t.word{font-size:clamp(44px,6vw,92px);font-style:italic}
+.step h3{font-size:28px;line-height:1.1;margin:8px 0 10px;color:var(--ink)}
+.step p{color:var(--ink-2);font-size:17px}
+.step .say{font-family:var(--hand);color:var(--pen);font-size:21px;margin-top:10px}
+
+/* numbers */
+#numbers{background:var(--desk);color:var(--ink);padding:0 0 clamp(90px,14vh,150px)}
+#numbers h2{font-size:clamp(34px,4.4vw,64px);line-height:1;margin-bottom:14px}
+#numbers .lede{color:var(--ink-2);max-width:640px;margin-bottom:50px}
+.nrow{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,.7fr);gap:30px;align-items:baseline;padding:30px 0}
+.nrow::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;background:var(--ink);transform-origin:left;transform:scaleX(var(--sx,1))}
+.nrow .n{font-family:var(--serif);font-weight:300;font-size:clamp(56px,7vw,104px);line-height:.9;letter-spacing:-.03em;overflow:hidden}
+.nrow .n span{display:inline-block}
+.nrow p{font-size:18px;line-height:1.5}
+.nrow small{font-size:13px;color:var(--ink-2)}
+
+/* languages */
+#langs{background:var(--night);padding:clamp(90px,14vh,150px) 0;overflow:hidden}
+.lang-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:end;margin-bottom:60px}
+.lang-top h2{font-size:clamp(34px,4.4vw,64px);line-height:1}
+.lang-top p{color:var(--chalk-2)}
+.marq{display:flex;gap:56px;white-space:nowrap;font-size:clamp(44px,6.5vw,96px);line-height:1.25;width:max-content;will-change:transform}
+.marq + .marq{margin-top:10px}
+.marq span{display:inline-flex;align-items:baseline;gap:14px}
+.marq span em{font-family:var(--serif);font-style:italic;font-size:.22em;color:var(--chalk-2)}
+.marq.b span b{color:transparent;-webkit-text-stroke:1px var(--chalk-2);font-weight:500}
+
+/* close */
+#demo{position:relative;background:var(--night-2);padding:clamp(90px,14vh,150px) 0 0;overflow:hidden}
+.close{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:50px;align-items:end;position:relative;z-index:2}
+.close h2{font-size:clamp(36px,5vw,76px);line-height:.98}
+.close p{color:var(--chalk-2);margin-bottom:26px}
+#lastHouse{display:block;width:100%;height:clamp(220px,32vw,420px);margin-top:50px}
+#lastHouse .w .pane-lit,#lastHouse .w .glow{opacity:0}#lastHouse .w.on .pane-lit{opacity:1}#lastHouse .w.on .glow{opacity:.85}#lastHouse .ring{display:none}
+footer{background:#081719;color:var(--chalk-2);font-size:14px;padding:40px 0 48px}
+footer .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px}
+footer b{font-family:var(--deva);font-weight:400;color:var(--chalk);font-size:22px;display:block;margin-bottom:8px}
+
+/* cursor */
+.cur{position:fixed;left:0;top:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--glow);pointer-events:none;z-index:60;mix-blend-mode:difference;opacity:0;transition:width .3s,height .3s,margin .3s}
+.cur.big{width:54px;height:54px;margin:-27px 0 0 -27px}
+@media (pointer:fine){html.moved .cur{opacity:1}}
+
+/* split text masks */
+.line-mask{overflow:hidden;padding-bottom:.06em;margin-bottom:-.06em}
+
+@media (max-width:900px){
+  .hero-copy,.story,.call-head,.morning-in,.lang-top,.close,footer .wrap{grid-template-columns:minmax(0,1fr)}
+  .hero-copy{gap:22px}
+  .side{padding-top:0;flex-direction:row-reverse;justify-content:space-between;align-items:flex-end;flex-wrap:wrap}
+  .side p{display:none}
+  .clock b{font-size:40px}
+  .namemark b{font-size:clamp(44px,12vw,68px)}
+  .namemark span{font-size:clamp(18px,4.6vw,26px)}
+  .hero-copy h1{font-size:clamp(15px,4.1vw,19px);line-height:1.36;margin-top:10px;max-width:none}
+  .clock .example{max-width:none;font-size:12px}
+  .stage{grid-template-columns:120px minmax(0,1fr)}
+  #phone{width:120px}
+  .tbook{grid-column:1 / -1}
+  .note{margin-top:10px}
+  .mnote{position:static;transform:rotate(-2deg);width:auto;text-align:left;margin-top:8px}
+  .mnote svg{display:none}
+  .book{padding-left:52px}.book::before{left:34px}.book::after{left:38px}
+  .row .nm{width:auto}.row .wpm{width:auto}
+  .step,.step:nth-child(2),.step:nth-child(3){grid-template-columns:minmax(0,1fr);margin-left:0}
+  .nrow{grid-template-columns:minmax(0,1fr);gap:8px}
+  .links a:not(.pill){display:none}
+  .brand span{display:none}
+  nav .wrap{flex-wrap:nowrap}
+  .links .pill{min-height:40px;font-size:13px;padding:0 14px}
+  .hero-copy{padding-top:clamp(84px,12vh,100px)}
+  .clock span{text-shadow:0 1px 8px #0d2226}
+  .row{row-gap:0}.row > *{min-height:42px;display:flex;align-items:center}.cw{display:inline-flex !important;align-items:center}
+}
+/* The margin note sits in the clear space to the right of the words on a wide
+   screen. Between about 900px and 1150px the notebook is narrower but the word
+   lists are not, so the note lands on top of them: below that width it goes
+   under the page instead, the same way it already does on a phone. */
+@media (min-width:901px) and (max-width:1150px){
+  .mnote{position:static;transform:rotate(-2deg);width:auto;text-align:left;margin-top:10px}
+  .mnote svg{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+<link rel="stylesheet" href="demo-site.css">
+</head>
+<body>
+<aside class="demo-site-banner night"><p><strong>This is a demo with a made-up class.</strong> It isn't connected to phones or to Sarvam, so no calls are placed and nothing is recorded. The real app runs from the <a href="https://github.com/aarushitandon0/paathshaam">GitHub repo</a>.</p></aside>
+<div class="grain" aria-hidden="true"></div>
+<div class="cur" aria-hidden="true"></div>
+
+<header id="hero">
+  <nav>
+    <div class="wrap">
+      <a class="brand" href="#hero"><b>पाठशाम</b><span>Paathshaam</span></a>
+      <div class="links">
+        <a href="#call">A reading</a>
+        <a href="#morning">The morning list</a>
+        <a href="#how">How it works</a>
+        <a class="pill mag" href="report.html?run=1">See the demo class <i></i></a>
+      </div>
+    </div>
+  </nav>
+
+  <svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" role="img" aria-label="A street of small houses at dusk. As the evening comes in, each of the 38 windows lights up as that home gets the reading call.">
+    <defs>
+      <linearGradient id="duskG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2b4c55"/>
+        <stop offset=".55" stop-color="#7f6a62"/>
+        <stop offset=".85" stop-color="#d98d5f"/>
+        <stop offset="1" stop-color="#e9a66c"/>
+      </linearGradient>
+      <filter id="bloom" x="-120%" y="-120%" width="340%" height="340%"><feGaussianBlur stdDeviation="9"/></filter>
+      <mask id="moonM"><circle cx="1400" cy="160" r="34" fill="#fff"/><circle cx="1416" cy="148" r="30" fill="#000"/></mask>
+    </defs>
+    <rect width="1600" height="900" fill="#0d2226"/>
+    <rect id="dusk" width="1600" height="900" fill="url(#duskG)"/>
+    <g id="stars"></g>
+    <circle id="moon" cx="1400" cy="160" r="34" fill="#f3ecd6" mask="url(#moonM)"/>
+    <g id="wires"></g>
+    <g id="street"></g>
+    <rect y="884" width="1600" height="16" fill="#081719"/>
+  </svg>
+
+  <div class="wrap hero-copy">
+    <div class="masthead">
+      <div class="namemark"><b lang="hi">पाठशाम</b><span>Paathshaam</span></div>
+      <h1 class="split">A phone call that hears every child in a class read their textbook page aloud each evening, and shows the teacher the next morning who needs help and on which words.</h1>
+    </div>
+    <div class="side">
+      <div class="clock" aria-live="off"><b id="clockT">7:00<small>pm</small></b><span id="clockL">All 38 homes have been called</span><small class="example">The teacher picks the time. Here, 7 pm.</small></div>
+    </div>
+  </div>
+  <div class="hint" aria-hidden="true">Scroll to bring the evening in<s></s></div>
+</header>
+
+<main>
+<section id="story">
+  <div class="wrap story">
+    <div>
+      <p class="big split">Sunita teaches Class 3 at a government school near Pune, and she has 38 children in her class. Listening to one child read takes about five minutes, so a proper reading check happens only <span class="mark-u">a few times a year</span>.</p>
+      <p class="big split">By the time she finds out that Aarav is stuck, months have gone by. With Paathshaam she says one sentence after school, and by the next morning she has heard from every child.</p>
+    </div>
+    <div class="note" aria-hidden="true">38 children × 5 minutes<br>is more than 3 hours,<br>every single time
+      <svg viewBox="0 0 150 90"><path class="draw" pathLength="1" d="M 120 4 C 96 40 60 52 22 70 M 22 70 L 40 54 M 22 70 L 44 76" fill="none" stroke="#ff8a7a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+  </div>
+</section>
+
+<section id="call">
+  <div class="wrap call-in">
+    <div class="call-head">
+      <h2 class="split">Aarav’s mother hands him her basic phone, and he reads page 32.</h2>
+      <p>Saaras writes down what he actually said, word by word with a time on each one, and every word is matched to the printed page. A word the app might have misheard on a noisy line is marked unsure and is never counted against him.</p>
+    </div>
+    <div class="stage">
+      <svg id="phone" viewBox="0 0 200 330" aria-hidden="true">
+        <g id="rings" fill="none" stroke="#ffcf73" stroke-width="3" stroke-linecap="round">
+          <path class="rg" d="M 60 26 Q 100 2 140 26"/>
+          <path class="rg" d="M 44 14 Q 100 -22 156 14"/>
+          <path class="rg" d="M 28 2 Q 100 -44 172 2"/>
+        </g>
+        <g id="handset">
+          <rect x="40" y="40" width="120" height="270" rx="26" fill="#e9e3d3"/>
+          <rect x="40" y="40" width="120" height="270" rx="26" fill="none" stroke="#c8bfa8" stroke-width="2"/>
+          <rect x="54" y="62" width="92" height="74" rx="6" fill="#123033"/>
+          <text id="scr1" x="100" y="94" text-anchor="middle" fill="#ffcf73" font-family="Hind, sans-serif" font-size="12">Paathshaam</text>
+          <text id="scr1b" x="100" y="112" text-anchor="middle" fill="#a9bdb6" font-family="Hind, sans-serif" font-size="10">calling…</text>
+          <text id="scr2" x="100" y="104" text-anchor="middle" fill="#e6f6f2" font-family="Hind, sans-serif" font-size="12" opacity="0">On call 00:41</text>
+          <rect x="70" y="148" width="60" height="16" rx="8" fill="#d6ceb9"/>
+          <g id="keys" fill="#d6ceb9"></g>
+        </g>
+      </svg>
+      <svg id="wave" viewBox="0 0 400 150" preserveAspectRatio="none" aria-hidden="true"><defs><filter id="waveBlur" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="5"/></filter></defs>
+        <path id="waveGlow" pathLength="1" class="draw" fill="none" stroke="#ffcf73" stroke-width="6" stroke-linecap="round" opacity=".5" filter="url(#waveBlur)"/>
+        <path id="waveLine" pathLength="1" class="draw" fill="none" stroke="#ffcf73" stroke-width="2.5" stroke-linecap="round"/>
+        <circle id="waveEnd" cx="398" cy="75" r="3" fill="#ffcf73"/>
+      </svg>
+      <div class="tbook">
+        <div class="meta"><span>Hindi textbook · page 32</span><span>Sample reading, made up for this page</span></div>
+        <p class="passage" lang="hi" id="passage"></p>
+        <div class="legend">
+          <span><i style="background:var(--ok);height:3px"></i>Read correctly</span>
+          <span><i style="background:#fde2dc;border:1px solid var(--pen)"></i>Read wrong</span>
+          <span><i style="background:var(--unsure);height:2px"></i>Skipped</span>
+          <span><i style="border-bottom:2px dotted var(--unsure);height:6px;border-radius:0"></i>Unsure, not counted</span>
+        </div>
+        <p class="score">Aarav read 41 words correctly in a minute, and the Class 3 goal is about 60.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="morning">
+  <div class="night-cover"><div class="wrap"><p>Overnight every reading is scored, so the list is ready before school starts.</p></div></div>
+  <div class="wrap morning-in">
+    <div class="book" id="book">
+      <div class="hl date">Friday, 7:45 am</div>
+      <div class="hl">Class 3B · Hindi · page 32</div>
+      <div class="hl">6 children need help today, and 30 read well.</div>
+      <div id="rows"></div>
+      <div class="hl date">2 homes did not answer. All names are made up for this sample.</div>
+      <div class="mnote" aria-hidden="true">sit with<br>Rohan first
+        <svg viewBox="0 0 90 60"><path class="draw" pathLength="1" d="M 60 4 C 52 26 36 40 4 44 M 4 44 L 18 32 M 4 44 L 20 52" fill="none" stroke="#cf2d22" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+    </div>
+    <div class="mcap">
+      <h2 class="split">Sunita opens one page and knows whom to sit with first.</h2>
+      <p>The slowest reader is at the top, and beside each child are the exact words they got wrong, circled the way she would circle them in red pen. Words marked unsure are left out, so no child is held back by a bad phone line.</p>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <svg class="path" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path id="howPath" class="draw" pathLength="1" d="M 60 300 C 300 330 700 290 860 400 C 980 470 700 560 420 600 C 200 630 120 700 160 820 C 190 900 400 940 620 930" fill="none" stroke="#b3c7e8" stroke-width="2" stroke-dasharray="1" vector-effect="non-scaling-stroke"/></svg>
+  <div class="wrap">
+    <h2 class="split">How one evening works, from the teacher’s sentence to the morning list</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="t">3:30<small>pm</small></div>
+        <div><h3>The teacher says the page</h3><p>After school Sunita presses the microphone once and says the class and the page. Sarvam 105B works out what she means, Document AI pulls that page from the official textbook PDF, and she reads it on screen before she presses Call tonight.</p><p class="say">“Class 3B, page 32.”</p></div>
+      </div>
+      <div class="step">
+        <div class="t word">Evening</div>
+        <div><h3>Every home that agreed gets a call</h3><p>At the time the teacher picks, a Sarvam voice agent greets each parent in their own language with a Bulbul voice, asks them to hand the phone to the child, and stays quiet while the child reads. Busy or unanswered lines are tried again twice later in the evening.</p></div>
+      </div>
+      <div class="step">
+        <div class="t">8:00<small>am</small></div>
+        <div><h3>The list is waiting for her</h3><p>Saaras writes down exactly what each child said, every word is lined up against the printed page, and Sunita sees who needs help today and which words to practise with them.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="numbers">
+  <div class="wrap">
+    <h2 class="split">Why this matters this year</h2>
+    <p class="lede">2026-27 is the year by which NIPUN Bharat aims for every child in India to read by Class 3, and these numbers show how far that still is from the classroom.</p>
+    <div id="nrows"></div>
+  </div>
+</section>
+
+<section id="langs">
+  <div class="wrap lang-top">
+    <h2 class="split">Ten Indian languages, and English</h2>
+    <p>The call greets each family in its own language with a Bulbul voice, Saaras writes down the reading in the textbook’s language, and Mayura puts the transcript and the printed page into the same script before they are compared, so a word is never marked wrong only because it came back in another script.</p>
+  </div>
+  <div class="marq a" id="marqA"></div>
+  <div class="marq b" id="marqB"></div>
+</section>
+
+<section id="demo">
+  <div class="wrap close">
+    <h2 class="split">Watch Class 3B’s evening from start to finish.</h2>
+    <div>
+      <p>The demo class runs a whole evening with made-up children, from the teacher’s spoken sentence to the scored morning list, without calling any real phone.</p>
+      <a class="pill mag" href="report.html?run=1">See the demo class <i></i></a>
+    </div>
+  </div>
+  <svg id="lastHouse" viewBox="0 500 1600 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div><b>पाठशाम</b>Built for the Sarvam AI Year-End Hackathon 2026, Read More Books track, on Sarvam Voice Agents, Saaras, Bulbul, Document AI, Mayura and Sarvam 105B.</div>
+    <div>A child is called only after a parent says yes on a consent call, recordings are deleted as soon as they are scored, and every child’s name on this page is made up. Sources: ASER 2024 national findings, UDISE+ 2025-26 as reported by Free Press Journal, and NSO data as reported by Business Standard.</div>
+  </div>
+</footer>
+
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/ScrollTrigger.min.js"></script>
+<script src="vendor/SplitText.min.js"></script>
+<script src="vendor/lenis.min.js"></script>
+<script>
+{
+  const NS = 'http://www.w3.org/2000/svg';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+  /* ---------- the street: 9 houses, 38 windows ---------- */
+  const houses = [
+    { w: 150, h: 260, c: 2, r: 3, roof: 'tank' },
+    { w: 124, h: 180, c: 2, r: 2, roof: 'tin' },
+    { w: 160, h: 300, c: 2, r: 3, roof: 'dish' },
+    { w: 96,  h: 150, c: 2, r: 1, roof: 'flat' },
+    { w: 134, h: 222, c: 2, r: 2, roof: 'tank', gapBefore: 150 },
+    { w: 100, h: 240, c: 1, r: 3, roof: 'flat' },
+    { w: 170, h: 320, c: 2, r: 3, roof: 'tank' },
+    { w: 110, h: 230, c: 1, r: 3, roof: 'tin', gapBefore: 60 },
+    { w: 140, h: 240, c: 2, r: 2, roof: 'dish' }
+  ];
+  const GROUND = 884;
+  const fills = ['#173a3a', '#1a3f3e', '#153535', '#1c4342'];
+  let x = 70, wi = 0, svg = '';
+  const winList = [];
+  houses.forEach((hs, k) => {
+    x += (hs.gapBefore || 0);
+    hs.x = x;
+    const top = GROUND - hs.h, fill = fills[k % 4];
+    let g = `<rect x="${x}" y="${top}" width="${hs.w}" height="${hs.h}" fill="${fill}"/>`;
+    if (hs.roof === 'tin') g += `<polygon points="${x - 8},${top} ${x + hs.w / 2},${top - 40} ${x + hs.w + 8},${top}" fill="#122f2f"/>`;
+    else g += `<rect x="${x - 5}" y="${top - 10}" width="${hs.w + 10}" height="10" fill="#122f2f"/>`;
+    if (hs.roof === 'tank') g += `<rect x="${x + hs.w - 50}" y="${top - 44}" width="34" height="34" rx="3" fill="#0f2828"/><ellipse cx="${x + hs.w - 33}" cy="${top - 44}" rx="17" ry="5" fill="#143030"/>`;
+    if (hs.roof === 'dish') g += `<path d="M ${x + 24} ${top - 12} q 4 -26 26 -30 q -6 16 -26 30 z" fill="#0f2828"/><line x1="${x + 30}" y1="${top - 10}" x2="${x + 36}" y2="${top - 26}" stroke="#0f2828" stroke-width="3"/>`;
+    const ww = 26, wh = 34, gx = (hs.w - hs.c * ww) / (hs.c + 1);
+    for (let r = 0; r < hs.r; r++) for (let c = 0; c < hs.c; c++) {
+      const wx = x + gx + c * (ww + gx), wy = top + 34 + r * 62;
+      const tube = rnd() < 0.4;
+      const col = tube ? '#e6f6f2' : '#ffcf73';
+      g += `<g class="w" data-i="${wi}" data-tube="${tube ? 1 : 0}">
+        <rect class="glow" x="${wx - 6}" y="${wy - 6}" width="${ww + 12}" height="${wh + 12}" fill="${col}" filter="url(#bloom)"/>
+        <rect x="${wx}" y="${wy}" width="${ww}" height="${wh}" fill="#0a1a1c"/>
+        <rect class="pane-lit" x="${wx}" y="${wy}" width="${ww}" height="${wh}" fill="${col}"/>
+        <line x1="${wx + ww / 2}" y1="${wy}" x2="${wx + ww / 2}" y2="${wy + wh}" stroke="${fill}" stroke-width="2"/>
+        <circle class="ring" cx="${wx + ww / 2}" cy="${wy + wh / 2}" r="6" fill="none" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      </g>`;
+      winList.push({ i: wi, x: wx + ww / 2, y: wy });
+      wi++;
+    }
+    const lastRow = top + 34 + (hs.r - 1) * 62 + wh;
+    if (GROUND - lastRow > 52) g += `<rect x="${x + hs.w / 2 - 13}" y="${GROUND - 42}" width="26" height="42" rx="2" fill="#0a1a1c"/>`;
+    svg += g;
+    x += hs.w + 14;
+  });
+  // neem tree in the gap before house 5, and an electric pole
+  const treeX = houses[4].x - 82;
+  let tree = `<rect x="${treeX - 6}" y="${GROUND - 150}" width="12" height="150" fill="#0f2626"/>`;
+  [[0, -190, 62], [-46, -160, 46], [44, -165, 50], [-20, -230, 44], [28, -222, 40], [0, -140, 40]].forEach(([dx, dy, r]) => { tree += `<circle cx="${treeX + dx}" cy="${GROUND + dy}" r="${r}" fill="#102b2a"/>`; });
+  const poleX = houses[7].x - 38;
+  tree += `<rect x="${poleX}" y="${GROUND - 380}" width="7" height="380" fill="#0f2626"/><rect x="${poleX - 22}" y="${GROUND - 366}" width="52" height="5" fill="#0f2626"/>`;
+  $('#street').innerHTML = svg + tree;
+  $('#wires').innerHTML = `<path d="M -10 ${GROUND - 330} Q ${poleX / 2} ${GROUND - 270} ${poleX - 20} ${GROUND - 362} Q ${poleX + 300} ${GROUND - 300} 1620 ${GROUND - 352}" fill="none" stroke="#2c5250" stroke-width="1.5"/><path d="M -10 ${GROUND - 318} Q ${poleX / 2} ${GROUND - 250} ${poleX + 28} ${GROUND - 362} Q ${poleX + 320} ${GROUND - 284} 1620 ${GROUND - 340}" fill="none" stroke="#2c5250" stroke-width="1.2"/>`;
+  let st = '';
+  for (let i = 0; i < 70; i++) st += `<circle cx="${(rnd() * 1600).toFixed(0)}" cy="${(rnd() * 520).toFixed(0)}" r="${(0.6 + rnd() * 1.4).toFixed(1)}" fill="#eef1e6" opacity="${(0.35 + rnd() * 0.6).toFixed(2)}"/>`;
+  $('#stars').innerHTML = st;
+
+  // order in which homes get the call: scattered, not left to right
+  const order = winList.map(w => w.i).sort(() => rnd() - 0.5);
+
+  /* ---------- feature phone keys and the waveform ---------- */
+  let keys = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) keys += `<rect x="${58 + c * 30}" y="${178 + r * 30}" width="24" height="20" rx="7"/>`;
+  $('#keys').innerHTML = keys;
+  // a smooth voice line: points joined with curves, loudest in the middle
+  const pts = [];
+  for (let i = 0; i <= 64; i++) {
+    const t = i / 64, env = Math.sin(Math.PI * t) ** 0.7;
+    const amp = (Math.sin(i * 0.9) * 0.6 + Math.sin(i * 0.37 + 1) * 0.4) * (i % 2 ? 1 : -1);
+    pts.push([t * 398, 75 + env * amp * 52]);
+  }
+  let d = `M ${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2; d += ` C ${mx.toFixed(1)} ${y0.toFixed(1)} ${mx.toFixed(1)} ${y1.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`; }
+  $('#waveLine').setAttribute('d', d);
+  $('#waveGlow').setAttribute('d', d);
+
+  /* ---------- the passage, word by word ---------- */
+  const words = [['बाग', 'r'], ['में', 'g'], ['एक', 'g'], ['छोटा', 'g'], ['पेड़', 'g'], ['था।', 'g'], ['विद्यार्थी', 'r'], ['रोज़', 'g'], ['उसे', 'u'], ['पानी', 'g'], ['देते', 'g'], ['थे।', 'g'], ['एक', 'g'], ['दिन', 'g'], ['उस', 's'], ['पर', 'g'], ['पहला', 'g'], ['फूल', 'g'], ['खिला।', 'g']];
+  $('#passage').innerHTML = words.map(([t, s]) => `<span class="wd ${s}"><i class="mk"></i><span class="fly">${t}</span></span>`).join('');
+
+  /* ---------- notebook rows with wobbly red pen circles ---------- */
+  const circle = () => {
+    const j = () => (rnd() * 6 - 3).toFixed(1);
+    return `M ${10 + +j()} ${24 + +j()} C ${6 + +j()} ${4 + +j()} ${90 + +j()} ${0 + +j()} ${96 + +j()} ${18 + +j()} C ${100 + +j()} ${36 + +j()} ${14 + +j()} ${42 + +j()} ${5 + +j()} ${26 + +j()} C ${2 + +j()} ${14 + +j()} ${36 + +j()} ${4 + +j()} ${70 + +j()} ${7 + +j()}`;
+  };
+  const kids = [['Rohan', 22, ['छोटा', 'विद्यार्थी', 'उसे']], ['Meera', 28, ['पेड़', 'पानी', 'खिला']], ['Ishita', 33, ['पहला', 'फूल']], ['Kabir', 35, ['रोज़']], ['Zoya', 38, ['दिन']], ['Aarav', 41, ['बाग', 'विद्यार्थी']]];
+  $('#rows').innerHTML = kids.map(([n, w, ws]) => `<div class="row"><span class="nm">${n}</span><span class="wpm">${w} words/min</span><span class="ws">${ws.map(t => `<span class="cw" lang="hi">${t}<svg viewBox="0 0 100 44" preserveAspectRatio="none" aria-hidden="true"><path class="draw pen" pathLength="1" d="${circle()}" fill="none" stroke="#cf2d22" stroke-width="2.2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></span>`).join('')}</span></div>`).join('');
+
+  /* ---------- numbers ---------- */
+  const nums = [
+    ['23.4%', 'of Class 3 children in government schools could read a Class 2 text.', 'ASER 2024'],
+    ['1,00,843', 'schools in India have a single teacher, who has to teach every class.', 'UDISE+ 2025-26, via Free Press Journal'],
+    ['190 min', 'is how long one teacher would need to hear 38 children read once, at about five minutes each.', 'Worked out from the class size'],
+    ['48%', 'of rural women own any mobile phone, so Paathshaam uses a plain call that works on a basic phone.', 'NSO, via Business Standard, May 2025']
+  ];
+  $('#nrows').innerHTML = nums.map(([n, t, s]) => `<div class="nrow"><div class="n"><span>${n}</span></div><p>${t}</p><small>${s}</small></div>`).join('');
+
+  /* ---------- languages ---------- */
+  const langs = [['हिन्दी', 'Hindi', 'Tiro Devanagari Hindi'], ['বাংলা', 'Bengali', 'Noto Sans Bengali'], ['ગુજરાતી', 'Gujarati', 'Noto Sans Gujarati'], ['ಕನ್ನಡ', 'Kannada', 'Noto Sans Kannada'], ['മലയാളം', 'Malayalam', 'Noto Sans Malayalam'], ['मराठी', 'Marathi', 'Tiro Devanagari Hindi'], ['ଓଡ଼ିଆ', 'Odia', 'Noto Sans Oriya'], ['ਪੰਜਾਬੀ', 'Punjabi', 'Noto Sans Gurmukhi'], ['தமிழ்', 'Tamil', 'Noto Sans Tamil'], ['తెలుగు', 'Telugu', 'Noto Sans Telugu'], ['English', 'English', 'Fraunces']];
+  const chip = ([n, e, f]) => `<span><b style="font-family:'${f}',serif;font-weight:${f === 'Fraunces' ? 300 : 500}">${n}</b><em>${e}</em></span>`;
+  $('#marqA').innerHTML = langs.concat(langs).map(chip).join('');
+  $('#marqB').innerHTML = langs.slice(5).concat(langs, langs.slice(0, 5)).map(chip).join('');
+
+  /* ---------- the last house in the closing scene ---------- */
+  $('#lastHouse').innerHTML = `<rect x="0" y="500" width="1600" height="400" fill="#123033"/>` + $('#street').innerHTML.replace(/data-i="(\d+)"/g, 'data-j="$1"') + `<rect y="884" width="1600" height="16" fill="#081719"/>`;
+  const lastWin = $('#lastHouse .w[data-j="13"]');
+  lastWin.classList.add('on');
+
+  /* ---------- motion ---------- */
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const G = window.gsap, ST = window.ScrollTrigger;
+  if (!reduce && G && ST) {
+    document.documentElement.classList.add('motion');
+    const go = () => startMotion();
+    const t = setTimeout(go, 1800);
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { clearTimeout(t); go(); });
+  }
+
+  let started = false;
+  function startMotion() {
+    if (started) return; started = true;
+    const gsap = G;
+    gsap.registerPlugin(ST);
+    if (window.SplitText) gsap.registerPlugin(window.SplitText);
+
+    // smooth scrolling
+    let lenis = null;
+    if (window.Lenis) {
+      lenis = new window.Lenis({ lerp: 0.085, wheelMultiplier: 0.9 });
+      lenis.on('scroll', ST.update);
+      gsap.ticker.add(t => lenis.raf(t * 1000));
+      gsap.ticker.lagSmoothing(0);
+    }
+    $$('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
+      const el = $(a.getAttribute('href'));
+      if (!el) return;
+      e.preventDefault();
+      if (lenis) lenis.scrollTo(el, { duration: 1.6 }); else el.scrollIntoView({ behavior: 'smooth' });
+    }));
+
+    // headings and big paragraphs reveal line by line
+    const splitReveal = (el, vars) => {
+      if (!window.SplitText) return gsap.from(el, { y: 30, opacity: 0, duration: 1, ...vars });
+      window.SplitText.create(el, {
+        type: 'lines', mask: 'lines', linesClass: 'ln', autoSplit: true,
+        onSplit: self => gsap.from(self.lines, { yPercent: 105, duration: 1.15, ease: 'expo.out', stagger: 0.09, ...vars })
+      });
+    };
+    splitReveal($('#hero h1'), { delay: 0.15 });
+    gsap.from(['nav', '.side', '.hint'], { opacity: 0, y: 14, duration: 1.2, ease: 'power3.out', delay: 0.6, stagger: 0.12 });
+    gsap.from('#street', { y: 40, duration: 1.8, ease: 'expo.out' });
+    $$('.split').filter(el => !el.closest('#hero')).forEach(el => splitReveal(el, { scrollTrigger: { trigger: el, start: 'top 85%' } }));
+
+    /* hero: the sky darkens, the clock reaches seven, and every window lights as its home is called */
+    const wins = order.map(i => $(`#scene .w[data-i="${i}"]`));
+    gsap.set('#dusk', { opacity: 1 });
+    gsap.set('#stars circle', { opacity: 0 });
+    gsap.set($$('#scene .pane-lit'), { opacity: 0 });
+    gsap.set($$('#scene .glow'), { opacity: 0 });
+    gsap.set($$('#scene .ring'), { opacity: 0, scale: 1, transformOrigin: '50% 50%' });
+    const clockT = $('#clockT'), clockL = $('#clockL');
+    const DARK = 2.6, STEP = 0.17;
+    const callTimes = wins.map((_, k) => DARK + 0.2 + k * STEP);
+    const hero = gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: { trigger: '#hero', start: 'top top', end: '+=190%', pin: true, scrub: 0.9 },
+      onUpdate() {
+        const t = hero.time();
+        const called = callTimes.filter(c => c <= t).length;
+        let label;
+        if (t < DARK) { const m = 41 + Math.floor((t / DARK) * 19); clockT.innerHTML = `6:${m}<small>pm</small>`; label = 'No calls yet'; }
+        else { const m = Math.min(9, Math.floor(called / 5)); clockT.innerHTML = `7:0${m}<small>pm</small>`; label = called >= 38 ? 'All 38 homes have been called' : `Calling ${called} of 38 homes`; }
+        if (clockL.textContent !== label) clockL.textContent = label;
+      }
+    });
+    hero.to('#dusk', { opacity: 0, duration: DARK }, 0)
+      .to('#stars circle', { opacity: (i, el) => el.getAttribute('opacity'), duration: 0.8, stagger: { each: 0.015, from: 'random' } }, DARK * 0.45)
+      .fromTo('#moon', { y: 40 }, { y: -10, duration: DARK + 3 }, 0)
+      .to('.hero-copy', { y: () => (innerWidth > 900 ? -46 : 0), duration: DARK + 6 }, 0)
+      .to('.hint', { opacity: 0, duration: 0.4 }, 0);
+    wins.forEach((w, k) => {
+      const t0 = callTimes[k];
+      const pane = $('.pane-lit', w), glow = $('.glow', w), ring = $('.ring', w);
+      hero.fromTo(ring, { opacity: 0.95, scale: 1 }, { opacity: 0, scale: 7, duration: 0.7, ease: 'power2.out', immediateRender: false }, t0);
+      if (w.dataset.tube === '1') hero.to(pane, { keyframes: { opacity: [0, 0.9, 0.1, 0.7, 0.2, 1] }, duration: 0.45 }, t0 + 0.08);
+      else hero.to(pane, { opacity: 1, duration: 0.35, ease: 'power1.in' }, t0 + 0.08);
+      hero.to(glow, { opacity: 0.85, duration: 0.5 }, t0 + 0.15);
+    });
+    hero.to({}, { duration: 0.6 });
+
+
+    /* story: hand-drawn underline and margin note */
+    gsap.fromTo('.mark-u', { backgroundSize: '0% .42em' }, { backgroundSize: '100% .42em', duration: 1.2, ease: 'power2.inOut', scrollTrigger: { trigger: '.mark-u', start: 'top 70%' } });
+    gsap.fromTo('.note .draw', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.2, ease: 'power2.inOut', delay: 0.5, scrollTrigger: { trigger: '.note', start: 'top 80%' } });
+    gsap.from('.note', { opacity: 0, y: 30, rotate: -8, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: '.note', start: 'top 85%' } });
+
+    const mm = gsap.matchMedia();
+    mm.add({ wide: '(min-width: 901px)', narrow: '(max-width: 900px)' }, ctx => {
+      const wide = ctx.conditions.wide;
+
+      /* the call: the phone rings, the voice draws itself, words fly out of it and settle on the page */
+      const wordEls = $$('#passage .wd');
+      const tl = gsap.timeline({
+        defaults: { ease: 'none' },
+        scrollTrigger: wide
+          ? { trigger: '#call', start: 'top top', end: '+=230%', pin: true, scrub: 0.8, invalidateOnRefresh: true }
+          : { trigger: '#call .stage', start: 'top 80%', end: 'bottom 35%', scrub: 0.8, invalidateOnRefresh: true }
+      });
+      tl.fromTo('#handset', { rotate: 0, transformOrigin: '50% 90%' }, { keyframes: { rotate: [0, -7, 7, -6, 6, -4, 4, -2, 0] }, duration: 1.1 }, 0)
+        .fromTo('.rg', { opacity: 0, scale: 0.7, transformOrigin: '50% 100%' }, { keyframes: { opacity: [0, 1, 0, 1, 0], scale: [0.7, 1.05, 0.8, 1.1, 1.2] }, duration: 1.2, stagger: 0.08 }, 0)
+        .to(['#scr1', '#scr1b'], { opacity: 0, duration: 0.15 }, 1.15)
+        .to('#scr2', { opacity: 1, duration: 0.15 }, 1.2)
+        .fromTo(['#waveLine', '#waveGlow'], { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.4, ease: 'power1.inOut' }, 1.1)
+        .fromTo('#waveEnd', { scale: 0, transformOrigin: '50% 50%' }, { scale: 1.6, duration: 0.3 }, 2.3);
+      const origin = () => $('#waveEnd').getBoundingClientRect();
+      wordEls.forEach((wd, k) => {
+        const fly = $('.fly', wd), mk = $('.mk', wd);
+        const t0 = 2.4 + k * 0.16;
+        tl.fromTo(fly,
+          { x: () => { const o = origin(), r = wd.getBoundingClientRect(); return o.left - r.left - r.width / 2; },
+            y: () => { const o = origin(), r = wd.getBoundingClientRect(); return o.top - r.top - r.height / 2; },
+            scale: 0.25, rotate: (k % 2 ? 1 : -1) * (20 + (k * 7) % 25), opacity: 0, color: '#ffcf73' },
+          { x: 0, y: 0, scale: 1, rotate: 0, opacity: 1, color: '#1c2a5e', duration: 0.9, ease: 'expo.out', immediateRender: true }, t0);
+        tl.to(fly, { color: getComputedStyle(wd).color, duration: 0.35 }, t0 + 1.1);
+        tl.fromTo(mk, { scaleX: 0 }, { scaleX: 1, duration: 0.35, ease: 'power2.out' }, t0 + 1.15);
+      });
+      tl.from('.legend, .score', { opacity: 0, y: 10, duration: 0.4, stagger: 0.1 }, '>-0.2').to({}, { duration: 0.5 });
+
+      /* morning: the night lifts, the notebook slides up like a page being turned, and the red pen goes round each word */
+      const mt = gsap.timeline({
+        defaults: { ease: 'none' },
+        scrollTrigger: wide
+          ? { trigger: '#morning', start: 'top top', end: '+=240%', pin: true, scrub: 0.9 }
+          : { trigger: '#morning', start: 'top 85%', end: 'center 45%', scrub: 0.9 }
+      });
+      gsap.set('.night-cover', { opacity: 1 });
+      gsap.fromTo('.night-cover p', { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: '#morning', start: 'top 70%', toggleActions: 'play none none reverse' } });
+      mt.to('.night-cover p', { y: -60, opacity: 0, duration: 0.6 }, 0.5)
+        .fromTo('#book', { yPercent: 115, rotate: 9 }, { yPercent: 0, rotate: -0.8, duration: 1.4, ease: 'power3.out' }, 0.6)
+        .to('.night-cover', { opacity: 0, duration: 0.9 }, 0.9)
+        .fromTo('.mcap', { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.7, ease: 'power2.out' }, 2.1)
+        .fromTo('#book .hl', { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.5, stagger: 0.3 }, 2.2)
+        .fromTo('#rows .row', { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, stagger: 0.18 }, 2.9)
+        .fromTo('#rows .pen', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.45, stagger: 0.1, ease: 'power1.inOut' }, 3.3)
+        .fromTo('.mnote', { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.3 }, 4.6)
+        .fromTo('.mnote .draw', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.5 }, 4.7)
+        .to({}, { duration: 0.5 });
+
+      return () => { gsap.set('.night-cover', { clearProps: 'opacity' }); };
+    });
+
+    /* the evening path draws as you read the three times */
+    gsap.fromTo('#howPath', { strokeDashoffset: 1 }, { strokeDashoffset: 0, ease: 'none', scrollTrigger: { trigger: '#how', start: 'top 70%', end: 'bottom 70%', scrub: 1 } });
+    $$('.step').forEach(s => {
+      gsap.from($('.t', s), { yPercent: 40, opacity: 0, duration: 1.3, ease: 'expo.out', scrollTrigger: { trigger: s, start: 'top 82%' } });
+      gsap.from($$('h3, p', s), { y: 24, opacity: 0, duration: 1, ease: 'power3.out', stagger: 0.08, delay: 0.15, scrollTrigger: { trigger: s, start: 'top 82%' } });
+    });
+
+    /* numbers: the rule draws, then the figure rises into place */
+    $$('.nrow').forEach(r => {
+      const tl = gsap.timeline({ scrollTrigger: { trigger: r, start: 'top 85%' } });
+      tl.fromTo(r, { '--sx': 0 }, { '--sx': 1, duration: 1.1, ease: 'expo.inOut' })
+        .from($('.n span', r), { yPercent: 110, duration: 1, ease: 'expo.out' }, 0.35)
+        .from($$('p, small', r), { opacity: 0, y: 12, duration: 0.8, stagger: 0.1 }, 0.5);
+    });
+
+    /* languages drift in opposite directions as you scroll */
+    gsap.fromTo('#marqA', { xPercent: 0 }, { xPercent: -28, ease: 'none', scrollTrigger: { trigger: '#langs', start: 'top bottom', end: 'bottom top', scrub: 0.6 } });
+    gsap.fromTo('#marqB', { xPercent: -28 }, { xPercent: 0, ease: 'none', scrollTrigger: { trigger: '#langs', start: 'top bottom', end: 'bottom top', scrub: 0.6 } });
+
+    /* closing scene: one last window lights */
+    gsap.set([$('.pane-lit', lastWin), $('.glow', lastWin)], { opacity: 0 });
+    gsap.timeline({ scrollTrigger: { trigger: '#lastHouse', start: 'top 80%' } })
+      .to($('.pane-lit', lastWin), { keyframes: { opacity: [0, 1, 0.2, 1] }, duration: 0.6, delay: 0.5 })
+      .to($('.glow', lastWin), { opacity: 0.85, duration: 0.8 }, '<0.2');
+
+    /* magnetic buttons and the cursor */
+    if (matchMedia('(pointer: fine)').matches) {
+      const cur = $('.cur');
+      const cx = gsap.quickTo(cur, 'x', { duration: 0.35, ease: 'power3' }), cy = gsap.quickTo(cur, 'y', { duration: 0.35, ease: 'power3' });
+      addEventListener('pointermove', e => { document.documentElement.classList.add('moved'); cx(e.clientX); cy(e.clientY); });
+      $$('a, button').forEach(el => { el.addEventListener('pointerenter', () => cur.classList.add('big')); el.addEventListener('pointerleave', () => cur.classList.remove('big')); });
+      $$('.mag').forEach(el => {
+        const mx = gsap.quickTo(el, 'x', { duration: 0.5, ease: 'elastic.out(1, .4)' }), my = gsap.quickTo(el, 'y', { duration: 0.5, ease: 'elastic.out(1, .4)' });
+        el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); mx((e.clientX - r.left - r.width / 2) * 0.3); my((e.clientY - r.top - r.height / 2) * 0.4); });
+        el.addEventListener('pointerleave', () => { mx(0); my(0); });
+      });
+    }
+    ST.refresh();
+  }
+}
+</script>
+</body>
+</html>

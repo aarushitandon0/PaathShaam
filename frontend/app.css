@@ -212,7 +212,7 @@ header.site h1 a {
 }
 
 header.site h1 a::after {
-  content: "PaathShaam";
+  content: "Paathshaam";
   font-family: var(--serif);
   font-style: italic;
   font-weight: 300;

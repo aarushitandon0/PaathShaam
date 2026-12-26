@@ -1,0 +1,32 @@
+# demo-site
+
+**Generated. Do not edit anything in this folder.**
+
+Everything here is written by `backend/paathshaam/export_demo.py`. The screens
+are copies of `frontend/`, which is the only place to change them, and the JSON
+in `data/` is what every screen asked the API for when the real pipeline was run
+in demo mode. Rebuild it with:
+
+```bash
+cd backend
+python -m paathshaam.export_demo      # needs no API key
+```
+
+Vercel serves this folder as a static site; `vercel.json` in the repository root
+says so. The landing page is `index.html`, and the morning list this demo was
+built around is `report.html?run=1`.
+
+Nothing here talks to a server. `static-demo.js` answers every `/api/...` fetch
+out of `data/`, and every button that would place a call, ask for consent,
+upload a photo, record the microphone or change data stays where it is and says
+what it would have done.
+
+About this particular build:
+
+- Every screen's data here was produced by running the real pipeline in demo mode, with no API key and no phone line.
+- Three of the four children are marked as consented for the demo, with the reason on each row. Meera is left without consent on purpose: she is the one who proves the rule, and she appears on no call list.
+- DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.
+- Aarav: simulated at 38 wcpm
+- Diya: simulated at 72 wcpm
+- Kabir: simulated at 64 wcpm
+- Every reading on this list is simulated from the page itself and is labelled 'simulated'. Put a scored reading in samples/readings/ and run this again to include a real one.

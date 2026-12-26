@@ -1,0 +1,102 @@
+{
+  "call_date": "26 Dec 2026",
+  "class": {
+    "class_number": 3,
+    "id": 1,
+    "label": "Class 3B",
+    "language_code": "hi-IN",
+    "name": "Class 3B",
+    "school_name": "Zilla Parishad School",
+    "section": "B",
+    "teacher_name": "Sunita madam"
+  },
+  "demo": true,
+  "not_called": [
+    {
+      "class_id": 1,
+      "consent": false,
+      "consent_at": null,
+      "consent_note": "placeholder number: set PAATHSHAAM_DEMO_PHONE_4 in .env",
+      "id": 4,
+      "language_code": "hi-IN",
+      "may_be_called": false,
+      "name": "Meera",
+      "parent_phone_masked": "···0004",
+      "stopped": false,
+      "why_not_called": "no consent call yet, or the parent said no"
+    }
+  ],
+  "notes": [
+    "the demo site stands in for Sarvam 105B here, so no key is needed",
+    "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page."
+  ],
+  "passage_is_sample": true,
+  "passage_source": "sample:hindi_class3_baag.txt",
+  "passage_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+  "run": {
+    "approved": false,
+    "approved_at": null,
+    "book_id": "",
+    "call_at": "2026-12-26T19:00",
+    "call_time_label": "7:00 pm",
+    "campaign_id": null,
+    "class_id": 1,
+    "created_at": "2026-12-26T17:00:30",
+    "demo": true,
+    "id": 1,
+    "language_code": "hi-IN",
+    "notes": [
+      "the demo site stands in for Sarvam 105B here, so no key is needed",
+      "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page."
+    ],
+    "page": 32,
+    "passage_source": "sample:hindi_class3_baag.txt",
+    "passage_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+    "status": "draft",
+    "subject": "Hindi",
+    "transcript": "Class 3B, Hindi, page 32, aaj shaam saat baje"
+  },
+  "run_id": 1,
+  "to_call": [
+    {
+      "class_id": 1,
+      "consent": true,
+      "consent_at": "2026-12-26T17:00:30",
+      "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
+      "id": 1,
+      "language_code": "hi-IN",
+      "may_be_called": true,
+      "name": "Aarav",
+      "parent_phone_masked": "···0001",
+      "stopped": false,
+      "why_not_called": ""
+    },
+    {
+      "class_id": 1,
+      "consent": true,
+      "consent_at": "2026-12-26T17:00:30",
+      "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
+      "id": 2,
+      "language_code": "hi-IN",
+      "may_be_called": true,
+      "name": "Diya",
+      "parent_phone_masked": "···0002",
+      "stopped": false,
+      "why_not_called": ""
+    },
+    {
+      "class_id": 1,
+      "consent": true,
+      "consent_at": "2026-12-26T17:00:30",
+      "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
+      "id": 3,
+      "language_code": "hi-IN",
+      "may_be_called": true,
+      "name": "Kabir",
+      "parent_phone_masked": "···0003",
+      "stopped": false,
+      "why_not_called": ""
+    }
+  ],
+  "word_count": 66
+}

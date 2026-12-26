@@ -1,4 +1,4 @@
-# PaathShaam
+# Paathshaam
 
 Every child in a class reads tonight's textbook page aloud on a phone call, and the next morning the teacher knows exactly who is stuck and on which words.
 
@@ -8,9 +8,9 @@ Built for the Sarvam AI Year-End Hackathon 2026, Read More Books track.
 
 A government school teacher with 35 to 40 children cannot listen to each one read every day. Listening to one child takes about five minutes, so a proper reading check happens only a few times a year, and a child who is falling behind can go unnoticed for months. India's NIPUN Bharat mission set 2026-27 as the year every child should read by Class 3, yet in ASER 2024 only 23.4% of Class 3 children in government schools could read a Class 2 text, and over 1 lakh schools still have a single teacher (UDISE+ 2025-26). The tools that exist today, such as Wadhwani AI's reading assessment, still work one child at a time on the teacher's phone.
 
-## What PaathShaam does
+## What Paathshaam does
 
-PaathShaam lets the whole class read to someone every evening without adding work for the teacher. She says the page once, the app calls every child's home at a set time, the child reads the page aloud on that call, and the app scores each word against the printed page. The next morning she sees a short list of the children who need help, with the exact words each one got wrong, so she knows whom to sit with that day.
+Paathshaam lets the whole class read to someone every evening without adding work for the teacher. She says the page once, the app calls every child's home at a set time, the child reads the page aloud on that call, and the app scores each word against the printed page. The next morning she sees a short list of the children who need help, with the exact words each one got wrong, so she knows whom to sit with that day.
 
 A phone call is used because it reaches every home, whether the family has a smartphone or a basic phone, and there is nothing to install or read.
 
@@ -31,10 +31,13 @@ A phone call is used because it reaches every home, whether the family has a sma
 2. **Done.** Passage extraction from textbook PDFs with Document AI Parse, plus the shelf of textbooks and the page cache.
 3. **Done.** Evening calls with Voice Agents campaigns, the webhook, downloading the child's channel of each recording, and scoring it.
 4. **Done.** Register photo with Document AI Extract and a spoken correction, consent calls, and the teacher's four screens.
-5. **Next.** Demo video and submission.
+5. **Done.** A static public demo of the whole teacher flow, built from the real
+   pipeline in demo mode by `backend/paathshaam/export_demo.py` and served from
+   `demo-site/` on Vercel, with no backend and no calls.
+6. **Next.** Demo video and submission.
 
 The whole loop runs: she says the page, every consented child is called and
-reads, and the next morning she gets a short list. 545 tests run with no API
+reads, and the next morning she gets a short list. 569 tests run with no API
 key, no recordings, no textbook PDF and no phone line. What is still simulated,
 and the gaps found in Sarvam's docs, are set out honestly in
 [README.md](README.md#what-is-real-and-what-is-simulated).

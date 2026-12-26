@@ -1,0 +1,11 @@
+{
+  "blockers": [
+    "This is the static demo: there is no server behind these screens, so no consent call can be placed from here."
+  ],
+  "can_ask_for_consent": false,
+  "can_place_calls": false,
+  "default_call_time": "19:00",
+  "demo_mode": true,
+  "static_demo": true,
+  "wcpm_target": 60.0
+}
