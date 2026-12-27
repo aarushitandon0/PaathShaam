@@ -36,7 +36,7 @@ These are recorded from the running app, not mock-ups. Every name is made up.
 
 ### Click through it yourself
 
-The [live demo](PASTE-YOUR-VERCEL-LINK-HERE) is the four teacher screens with no backend behind them. Every screen's data was produced by running the real pipeline in demo mode — the real planner, the real consent filter, the real scorer, the real morning list — and written out as JSON by `backend/paathshaam/export_demo.py`. It is not connected to a phone line or to Sarvam, so no call is placed and nothing is recorded, and every button that would call a family, ask for consent, upload a photo or record a microphone stays where it is and says what it would have done instead.
+The [live demo](https://paath-shaam-sh.vercel.app/) is the four teacher screens with no backend behind them. Every screen's data was produced by running the real pipeline in demo mode — the real planner, the real consent filter, the real scorer, the real morning list — and written out as JSON by `backend/paathshaam/export_demo.py`. It is not connected to a phone line or to Sarvam, so no call is placed and nothing is recorded, and every button that would call a family, ask for consent, upload a photo or record a microphone stays where it is and says what it would have done instead.
 
 To rebuild it after changing anything in `frontend/`:
 
@@ -403,7 +403,7 @@ The demo is static, so there is no server to run and no environment variable to 
    - **Build and Output Settings:** leave everything off. There is no build command and no install command; `vercel.json` already sets `"outputDirectory": "demo-site"`.
    - **Environment Variables:** add none. The demo needs no key, and nothing from `.env` is ever in the folder.
 6. Press **Deploy** and wait for the build to finish.
-7. Copy the deployment URL and paste it into the two `PASTE-YOUR-VERCEL-LINK-HERE` placeholders in this README — the **Live demo** line at the top, and the **live demo** link under [Click through it yourself](#click-through-it-yourself).
+7. Copy the deployment URL into the two places this README names it — the **Live demo** line at the top, and the **live demo** link under [Click through it yourself](#click-through-it-yourself).
 
 Every later push to the default branch redeploys it.
 

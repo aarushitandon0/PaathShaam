@@ -4,8 +4,8 @@
   "outputDirectory": "demo-site",
   "cleanUrls": true,
   "trailingSlash": false,
-  "rewrites": [
-    { "source": "/demo", "destination": "/report.html?run=1" }
+  "redirects": [
+    { "source": "/demo", "destination": "/report?run=1", "permanent": false }
   ],
   "headers": [
     {
