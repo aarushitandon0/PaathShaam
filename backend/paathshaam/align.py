@@ -153,6 +153,109 @@ def align(
     return pairs
 
 
+def _longest_gap(group: list[SpokenWord]) -> float:
+    """The longest silence between consecutive words in a run, in seconds.
+
+    An untimed word gives no silence to measure, so it counts as none: a word
+    with no timestamp is never held against the child anywhere else either.
+    """
+    longest = 0.0
+    for earlier, later in zip(group, group[1:]):
+        if earlier.end is None or later.start is None:
+            continue
+        longest = max(longest, float(later.start) - float(earlier.end))
+    return longest
+
+
+def merge_split_words(
+    norm_passage: list[str],
+    spoken_words: list[SpokenWord],
+    norm_spoken: list[str],
+    *,
+    max_parts: int = 3,
+    max_gap_seconds: float = 0.25,
+) -> tuple[list[SpokenWord], list[str], list[str]]:
+    """Join transcript words that are one printed word broken in two.
+
+    Saaras hands a hyphenated word like "सुबह-सुबह" back as two words, and a
+    compound like "देखकर" can come back as "देख" + "कर". Both are the child
+    reading the printed word correctly, so neither may cost a mark. Before the
+    alignment runs, any run of up to ``max_parts`` adjacent transcript words
+    whose normalised forms joined together spell a normalised passage word is
+    merged into one spoken word, spanning the first part's start to the last
+    part's end.
+
+    A run is only merged when no single part already spells that passage word,
+    so a repeated word ("चिड़िया चिड़िया") is never swallowed into one: the
+    repeat has to stay visible as a word said twice. Nor is a run joined across
+    a silence longer than ``max_gap_seconds``: a child who stopped for two
+    seconds in the middle of a word has hesitated, and the teacher has to see
+    that hesitation rather than have it joined over.
+
+    Returns the merged spoken words, their normalised forms, and one note per
+    join for the teacher's report.
+    """
+    targets = {word for word in norm_passage if word}
+    merged: list[SpokenWord] = []
+    merged_norm: list[str] = []
+    notes: list[str] = []
+
+    index = 0
+    while index < len(spoken_words):
+        joined_at: int | None = None
+        for parts in range(min(max_parts, len(spoken_words) - index), 1, -1):
+            pieces = norm_spoken[index : index + parts]
+            if not all(pieces):
+                continue
+            joined = "".join(pieces)
+            if joined not in targets or any(piece == joined for piece in pieces):
+                continue
+            if _longest_gap(spoken_words[index : index + parts]) > max_gap_seconds:
+                continue  # a hesitation sits inside this word, not a split
+            joined_at = parts
+            break
+
+        if joined_at is None:
+            merged.append(spoken_words[index])
+            merged_norm.append(norm_spoken[index])
+            index += 1
+            continue
+
+        group = spoken_words[index : index + joined_at]
+        starts = [w.start for w in group if w.start is not None]
+        ends = [w.end for w in group if w.end is not None]
+        clarities = [w.clarity_db for w in group if w.clarity_db is not None]
+        merged.append(
+            SpokenWord(
+                text="".join(w.text for w in group),
+                start=min(starts) if starts else None,
+                end=max(ends) if ends else None,
+                chunk_index=group[0].chunk_index,
+                # The least clear part decides: a word is only as trustworthy
+                # as the quietest piece of it.
+                clarity_db=min(clarities) if clarities else None,
+                at_hard_cut=any(w.at_hard_cut for w in group),
+            )
+        )
+        merged_norm.append("".join(norm_spoken[index : index + joined_at]))
+        notes.append(
+            "heard "
+            + " + ".join(w.text for w in group)
+            + " as one word, which is how the page spells it"
+        )
+        index += joined_at
+
+    return merged, merged_norm, notes
+
+
+def first_timed_start(spoken_words: list[SpokenWord]) -> float | None:
+    """When the first word Saaras could time starts, in seconds."""
+    for word in spoken_words:
+        if word.start is not None:
+            return float(word.start)
+    return None
+
+
 def _is_unclear(word: SpokenWord, config: ScoringConfig) -> tuple[bool, str]:
     """Whether we have reason to doubt the audio behind one spoken word."""
     if word.at_hard_cut:
@@ -229,12 +332,17 @@ def score_alignment(
     *,
     normalized_passage: list[str] | None = None,
     normalized_spoken: list[str] | None = None,
+    notes: list[str] | None = None,
 ) -> tuple[list[WordResult], list[str]]:
     """Align and mark up a reading.
 
     `passage_words` and `spoken_words` are the words as printed and as heard;
     the normalised forms are computed here unless they are supplied (the scorer
     supplies them after the transliteration pass, so it is not redone).
+
+    `notes` is appended to with anything the teacher should know about how the
+    transcript was read - which words were joined back together, and whether
+    the start of the recording never reached Saaras at all.
 
     Returns one WordResult per passage word, plus the words the child said that
     are not on the page at all.
@@ -243,6 +351,33 @@ def score_alignment(
     norm_spoken = normalized_spoken or [normalize_word(w.text) for w in spoken_words]
     if len(norm_passage) != len(passage_words) or len(norm_spoken) != len(spoken_words):
         raise ValueError("normalised word lists must match the originals in length")
+
+    # A printed word that came back broken in two is put back together before
+    # anything is aligned, so the child is not marked down for the split.
+    spoken_words, norm_spoken, merge_notes = merge_split_words(
+        norm_passage,
+        spoken_words,
+        norm_spoken,
+        max_parts=config.max_merge_parts,
+        max_gap_seconds=config.max_merge_gap_seconds,
+    )
+    if notes is not None:
+        notes.extend(merge_notes)
+
+    # If the transcript's first timed word starts well into the recording, the
+    # opening of the reading was never transcribed, so the passage words before
+    # it are unsure rather than skipped: the app may simply have missed them.
+    started_at = first_timed_start(spoken_words)
+    late_start = (
+        started_at
+        if started_at is not None and started_at >= config.late_start_seconds
+        else None
+    )
+    if late_start is not None and notes is not None:
+        notes.append(
+            f"the transcript's first word starts {late_start:.1f}s into the "
+            "recording, so any page words before it are unsure, never skipped"
+        )
 
     pairs = align(norm_passage, norm_spoken)
 
@@ -300,7 +435,16 @@ def score_alignment(
             unclear, why = _neighbour_audio_is_unclear(
                 spoken_words, last_spoken_index, next_spoken_index.get(i), config
             )
-            if unclear:
+            if late_start is not None and last_spoken_index is None:
+                # Nothing had been heard yet when this word went by, and the
+                # transcript only begins seconds into the recording, so the
+                # start of the reading is missing rather than unread.
+                status, reason = (
+                    WordStatus.UNSURE,
+                    f"the transcript only starts {late_start:.1f}s in, so this "
+                    "word may have been read and missed",
+                )
+            elif unclear:
                 status, reason = WordStatus.UNSURE, f"nothing heard, but {why}"
             else:
                 status, reason = WordStatus.SKIPPED, "not read"

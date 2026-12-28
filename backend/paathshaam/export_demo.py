@@ -307,7 +307,17 @@ def run_the_flow(
             "recording of a real child by the real engine, and is labelled "
             "'real reading, scored by Saaras'."
         )
-    if "recording" not in sources:
+    if "synthetic" in sources:
+        notes.append(
+            "One reading on this list is the synthetic test reading: Bulbul "
+            "reading a deliberately corrupted copy of the page, with one "
+            "skipped word, one misread word, one repeated word and a "
+            "two-second hesitation written down before the audio was made. The "
+            "real engine scored it, so its numbers are measured rather than "
+            "made up, and it is labelled 'synthetic test reading (Bulbul "
+            "voice, planted mistakes)' everywhere it appears. No child read it."
+        )
+    if "recording" not in sources and "synthetic" not in sources:
         notes.append(
             "Every reading on this list is simulated from the page itself and "
             "is labelled 'simulated'. Put a scored reading in samples/readings/ "

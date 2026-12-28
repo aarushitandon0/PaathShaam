@@ -39,7 +39,7 @@
     "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
     "Aarav: simulated at 38 wcpm",
     "Diya: simulated at 72 wcpm",
-    "Kabir: simulated at 64 wcpm"
+    "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm"
   ],
   "rows": [
     {
@@ -75,31 +75,6 @@
       "wcpm": 38.0
     },
     {
-      "accuracy": 0.952,
-      "child_id": 3,
-      "counts": {
-        "correct": 60,
-        "skipped": 1,
-        "total": 66,
-        "unsure": 3,
-        "wrong": 2
-      },
-      "name": "Kabir",
-      "needs_help_first": false,
-      "note": "",
-      "practice_words": [
-        "एक",
-        "पानी",
-        "रखने"
-      ],
-      "reading_id": 3,
-      "reasons": [],
-      "source": "simulated",
-      "status": "on track",
-      "target": 60.0,
-      "wcpm": 64.0
-    },
-    {
       "accuracy": 0.984,
       "child_id": 2,
       "counts": {
@@ -121,17 +96,40 @@
       "status": "on track",
       "target": 60.0,
       "wcpm": 72.0
+    },
+    {
+      "accuracy": 0.983,
+      "child_id": 3,
+      "counts": {
+        "correct": 59,
+        "skipped": 1,
+        "total": 66,
+        "unsure": 6,
+        "wrong": 0
+      },
+      "name": "Kabir",
+      "needs_help_first": false,
+      "note": "",
+      "practice_words": [
+        "ऊँची"
+      ],
+      "reading_id": 3,
+      "reasons": [],
+      "source": "synthetic",
+      "status": "on track",
+      "target": 60.0,
+      "wcpm": 120.1
     }
   ],
   "run": {
     "approved": true,
-    "approved_at": "2026-12-27T08:32:42",
+    "approved_at": "2026-12-28T15:31:28",
     "book_id": "",
-    "call_at": "2026-12-27T19:00",
+    "call_at": "2026-12-28T19:00",
     "call_time_label": "7:00 pm",
     "campaign_id": null,
     "class_id": 1,
-    "created_at": "2026-12-27T08:32:42",
+    "created_at": "2026-12-28T15:31:28",
     "demo": true,
     "id": 1,
     "language_code": "hi-IN",
@@ -141,7 +139,7 @@
       "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
       "Aarav: simulated at 38 wcpm",
       "Diya: simulated at 72 wcpm",
-      "Kabir: simulated at 64 wcpm"
+      "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm"
     ],
     "page": 32,
     "passage_source": "sample:hindi_class3_baag.txt",

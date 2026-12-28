@@ -50,7 +50,10 @@ from .store import (
 #: ``recordings/`` is git-ignored: a child's voice is never committed.
 DEMO_RECORDINGS_DIR = REPO_ROOT / "recordings" / "demo"
 
-#: The two sources a demo reading can have.
+#: The sources a demo reading can have.  ``synthetic`` is the labelled test
+#: reading in :mod:`paathshaam.synthetic` - Bulbul reading a corrupted copy of
+#: the page with four mistakes planted in it - scored by the real engine and
+#: never shown as a real child.
 SOURCE_RECORDING = "recording"
 SOURCE_SIMULATED = "simulated"
 
@@ -341,6 +344,10 @@ class DemoScheduler:
             return f"{child.name}: no reading row to fill in"
         reading_id = int(row["id"])
 
+        synthetic = self._synthetic_reading(connection, child, reading_id)
+        if synthetic is not None:
+            return synthetic
+
         recording = recording_for(child.name, self.recordings_dir)
         if recording is not None:
             return self._score_saved_recording(
@@ -368,6 +375,55 @@ class DemoScheduler:
             source=SOURCE_SIMULATED,
         )
         return f"{child.name}: simulated at {report.wcpm:.0f} wcpm"
+
+    def _synthetic_reading(
+        self, connection: sqlite3.Connection, child: Child, reading_id: int
+    ) -> str | None:
+        """Put the labelled synthetic test reading on one child's row.
+
+        The reading was scored once by the real engine, by
+        ``scripts/make_synthetic_reading.py``, and the score was saved beside
+        the audio.  That saved score is what is read here, so rebuilding the
+        demo needs no API key and costs nothing - and so the figures on the
+        screens are the ones that were actually measured, not a fresh run that
+        might disagree with the marking in ``synthetic_check.json``.
+
+        Returns ``None`` when this is not the synthetic child, or when the
+        audio or its score is missing, so the child falls through to a
+        simulated reading as before.
+        """
+        from .synthetic import (
+            SOURCE_SYNTHETIC,
+            SYNTHETIC_LABEL,
+            SYNTHETIC_FOR_CHILD,
+            SYNTHETIC_WAV,
+            load_cached_report,
+        )
+
+        if child.name.strip().lower() != SYNTHETIC_FOR_CHILD:
+            return None
+        if not SYNTHETIC_WAV.exists():
+            return None
+        payload = load_cached_report()
+        if payload is None:
+            return None
+
+        report = ReadingReport.from_dict(payload)
+        report.notes.append(
+            f"DEMO MODE: this row is the {SYNTHETIC_LABEL}. No child read it: "
+            "it is Bulbul reading a deliberately corrupted copy of the page, "
+            "and it is on the list to show what the engine does with mistakes "
+            "that were written down before the audio was made."
+        )
+        save_score(
+            connection,
+            reading_id,
+            report,
+            call_status="connected",
+            source=SOURCE_SYNTHETIC,
+        )
+        wcpm = "no timing" if report.wcpm is None else f"{report.wcpm:.0f} wcpm"
+        return f"{child.name}: {SYNTHETIC_LABEL}, {wcpm}"
 
     def _score_saved_recording(
         self,

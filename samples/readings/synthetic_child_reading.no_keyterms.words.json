@@ -1,0 +1,525 @@
+{
+  "what_this_is": "The words Saaras returned for the synthetic test reading with no keyterms. Words only, no audio: the recording itself is never kept beyond scoring.",
+  "words": [
+    {
+      "text": "बाग",
+      "start": 2.064,
+      "end": 2.42,
+      "chunk_index": 0,
+      "clarity_db": 32.7048454284668,
+      "at_hard_cut": false
+    },
+    {
+      "text": "है",
+      "start": 2.42,
+      "end": 2.712,
+      "chunk_index": 0,
+      "clarity_db": 22.28931999206543,
+      "at_hard_cut": false
+    },
+    {
+      "text": "उस",
+      "start": 3.039,
+      "end": 3.323,
+      "chunk_index": 0,
+      "clarity_db": 32.26286315917969,
+      "at_hard_cut": false
+    },
+    {
+      "text": "बाग",
+      "start": 3.323,
+      "end": 3.721,
+      "chunk_index": 0,
+      "clarity_db": 33.93411636352539,
+      "at_hard_cut": false
+    },
+    {
+      "text": "में",
+      "start": 3.721,
+      "end": 4.04,
+      "chunk_index": 0,
+      "clarity_db": 27.65683937072754,
+      "at_hard_cut": false
+    },
+    {
+      "text": "आम",
+      "start": 4.167,
+      "end": 4.547,
+      "chunk_index": 0,
+      "clarity_db": 32.77699279785156,
+      "at_hard_cut": false
+    },
+    {
+      "text": "और",
+      "start": 4.559,
+      "end": 4.761,
+      "chunk_index": 0,
+      "clarity_db": 31.62894630432129,
+      "at_hard_cut": false
+    },
+    {
+      "text": "अमरूद",
+      "start": 4.796,
+      "end": 5.312,
+      "chunk_index": 0,
+      "clarity_db": 31.018558502197266,
+      "at_hard_cut": false
+    },
+    {
+      "text": "के",
+      "start": 5.343,
+      "end": 5.534,
+      "chunk_index": 0,
+      "clarity_db": 30.66654396057129,
+      "at_hard_cut": false
+    },
+    {
+      "text": "पेड़",
+      "start": 5.548,
+      "end": 5.908,
+      "chunk_index": 0,
+      "clarity_db": 29.77908706665039,
+      "at_hard_cut": false
+    },
+    {
+      "text": "हैं",
+      "start": 5.908,
+      "end": 6.219,
+      "chunk_index": 0,
+      "clarity_db": 21.97751808166504,
+      "at_hard_cut": false
+    },
+    {
+      "text": "सुबह",
+      "start": 6.387,
+      "end": 6.826,
+      "chunk_index": 0,
+      "clarity_db": 34.25298309326172,
+      "at_hard_cut": false
+    },
+    {
+      "text": "सुबह",
+      "start": 6.826,
+      "end": 7.176,
+      "chunk_index": 0,
+      "clarity_db": 32.12042999267578,
+      "at_hard_cut": false
+    },
+    {
+      "text": "बच्चे",
+      "start": 7.176,
+      "end": 7.57,
+      "chunk_index": 0,
+      "clarity_db": 31.64605712890625,
+      "at_hard_cut": false
+    },
+    {
+      "text": "वहाँ",
+      "start": 7.57,
+      "end": 7.929,
+      "chunk_index": 0,
+      "clarity_db": 31.603654861450195,
+      "at_hard_cut": false
+    },
+    {
+      "text": "खेलने",
+      "start": 7.952,
+      "end": 8.518,
+      "chunk_index": 0,
+      "clarity_db": 30.434608459472656,
+      "at_hard_cut": false
+    },
+    {
+      "text": "जाते",
+      "start": 8.518,
+      "end": 8.892,
+      "chunk_index": 0,
+      "clarity_db": 33.100067138671875,
+      "at_hard_cut": false
+    },
+    {
+      "text": "हैं",
+      "start": 8.938,
+      "end": 9.214,
+      "chunk_index": 0,
+      "clarity_db": 22.83086585998535,
+      "at_hard_cut": false
+    },
+    {
+      "text": "एक",
+      "start": 9.444,
+      "end": 9.708,
+      "chunk_index": 0,
+      "clarity_db": 31.233728408813477,
+      "at_hard_cut": false
+    },
+    {
+      "text": "दिन",
+      "start": 9.726,
+      "end": 10.014,
+      "chunk_index": 0,
+      "clarity_db": 31.142677307128906,
+      "at_hard_cut": false
+    },
+    {
+      "text": "आरव",
+      "start": 10.362,
+      "end": 10.809,
+      "chunk_index": 0,
+      "clarity_db": 33.264102935791016,
+      "at_hard_cut": false
+    },
+    {
+      "text": "ने",
+      "start": 10.809,
+      "end": 10.994,
+      "chunk_index": 0,
+      "clarity_db": 28.040363311767578,
+      "at_hard_cut": false
+    },
+    {
+      "text": "बाग",
+      "start": 10.994,
+      "end": 11.395,
+      "chunk_index": 0,
+      "clarity_db": 32.79393768310547,
+      "at_hard_cut": false
+    },
+    {
+      "text": "में",
+      "start": 11.4,
+      "end": 11.719,
+      "chunk_index": 0,
+      "clarity_db": 27.390636444091797,
+      "at_hard_cut": false
+    },
+    {
+      "text": "एक",
+      "start": 11.939,
+      "end": 12.152,
+      "chunk_index": 0,
+      "clarity_db": 30.12997817993164,
+      "at_hard_cut": false
+    },
+    {
+      "text": "चिड़िया",
+      "start": 12.152,
+      "end": 12.783,
+      "chunk_index": 0,
+      "clarity_db": 34.21607971191406,
+      "at_hard_cut": false
+    },
+    {
+      "text": "चिड़िया",
+      "start": 12.858,
+      "end": 13.308,
+      "chunk_index": 0,
+      "clarity_db": 34.259639739990234,
+      "at_hard_cut": false
+    },
+    {
+      "text": "देखी",
+      "start": 13.308,
+      "end": 13.801,
+      "chunk_index": 0,
+      "clarity_db": 29.66375732421875,
+      "at_hard_cut": false
+    },
+    {
+      "text": "चिड़िया",
+      "start": 14.04,
+      "end": 14.495,
+      "chunk_index": 0,
+      "clarity_db": 33.03602981567383,
+      "at_hard_cut": false
+    },
+    {
+      "text": "का",
+      "start": 14.547,
+      "end": 14.737,
+      "chunk_index": 0,
+      "clarity_db": 33.73568344116211,
+      "at_hard_cut": false
+    },
+    {
+      "text": "घोंसला",
+      "start": 14.737,
+      "end": 15.39,
+      "chunk_index": 0,
+      "clarity_db": 32.79877471923828,
+      "at_hard_cut": false
+    },
+    {
+      "text": "पेड़",
+      "start": 15.439,
+      "end": 15.781,
+      "chunk_index": 0,
+      "clarity_db": 29.043964385986328,
+      "at_hard_cut": false
+    },
+    {
+      "text": "की",
+      "start": 15.782,
+      "end": 15.999,
+      "chunk_index": 0,
+      "clarity_db": 32.548118591308594,
+      "at_hard_cut": false
+    },
+    {
+      "text": "डाल",
+      "start": 15.999,
+      "end": 16.428,
+      "chunk_index": 0,
+      "clarity_db": 32.23207473754883,
+      "at_hard_cut": false
+    },
+    {
+      "text": "पर",
+      "start": 16.452,
+      "end": 16.701,
+      "chunk_index": 0,
+      "clarity_db": 29.512516021728516,
+      "at_hard_cut": false
+    },
+    {
+      "text": "था",
+      "start": 16.71,
+      "end": 17.0,
+      "chunk_index": 0,
+      "clarity_db": 23.221506118774414,
+      "at_hard_cut": false
+    },
+    {
+      "text": "उसमें",
+      "start": 17.185,
+      "end": 17.735,
+      "chunk_index": 0,
+      "clarity_db": 28.142541885375977,
+      "at_hard_cut": false
+    },
+    {
+      "text": "तीन",
+      "start": 17.98,
+      "end": 18.247,
+      "chunk_index": 0,
+      "clarity_db": 30.187576293945312,
+      "at_hard_cut": false
+    },
+    {
+      "text": "चू",
+      "start": 18.272,
+      "end": 18.423,
+      "chunk_index": 0,
+      "clarity_db": 23.244264602661133,
+      "at_hard_cut": false
+    },
+    {
+      "text": "छोटे",
+      "start": 18.447,
+      "end": 18.754,
+      "chunk_index": 0,
+      "clarity_db": 30.187280654907227,
+      "at_hard_cut": false
+    },
+    {
+      "text": "बच्चे",
+      "start": 18.761,
+      "end": 19.198,
+      "chunk_index": 0,
+      "clarity_db": 30.230083465576172,
+      "at_hard_cut": false
+    },
+    {
+      "text": "थे",
+      "start": 19.221,
+      "end": 19.525,
+      "chunk_index": 0,
+      "clarity_db": 26.891098022460938,
+      "at_hard_cut": false
+    },
+    {
+      "text": "आरव",
+      "start": 19.787,
+      "end": 20.257,
+      "chunk_index": 0,
+      "clarity_db": 31.18680191040039,
+      "at_hard_cut": false
+    },
+    {
+      "text": "रोज़",
+      "start": 20.257,
+      "end": 20.684,
+      "chunk_index": 0,
+      "clarity_db": 30.09490203857422,
+      "at_hard_cut": false
+    },
+    {
+      "text": "उनके",
+      "start": 20.691,
+      "end": 21.038,
+      "chunk_index": 0,
+      "clarity_db": 28.160640716552734,
+      "at_hard_cut": false
+    },
+    {
+      "text": "लिए",
+      "start": 21.038,
+      "end": 21.399,
+      "chunk_index": 0,
+      "clarity_db": 27.131149291992188,
+      "at_hard_cut": false
+    },
+    {
+      "text": "पानी",
+      "start": 21.568,
+      "end": 21.933,
+      "chunk_index": 0,
+      "clarity_db": 32.925758361816406,
+      "at_hard_cut": false
+    },
+    {
+      "text": "रखने",
+      "start": 21.933,
+      "end": 22.355,
+      "chunk_index": 0,
+      "clarity_db": 29.346080780029297,
+      "at_hard_cut": false
+    },
+    {
+      "text": "लगा",
+      "start": 22.355,
+      "end": 22.785,
+      "chunk_index": 0,
+      "clarity_db": 24.9034481048584,
+      "at_hard_cut": false
+    },
+    {
+      "text": "धीरे",
+      "start": 22.985,
+      "end": 23.424,
+      "chunk_index": 0,
+      "clarity_db": 32.43516540527344,
+      "at_hard_cut": false
+    },
+    {
+      "text": "धीरे",
+      "start": 23.428,
+      "end": 23.802,
+      "chunk_index": 0,
+      "clarity_db": 33.21657180786133,
+      "at_hard_cut": false
+    },
+    {
+      "text": "चिड़िया",
+      "start": 23.802,
+      "end": 24.261,
+      "chunk_index": 0,
+      "clarity_db": 32.79276657104492,
+      "at_hard_cut": false
+    },
+    {
+      "text": "उससे",
+      "start": 24.261,
+      "end": 24.682,
+      "chunk_index": 0,
+      "clarity_db": 31.05832290649414,
+      "at_hard_cut": false
+    },
+    {
+      "text": "डरना",
+      "start": 24.682,
+      "end": 25.224,
+      "chunk_index": 0,
+      "clarity_db": 33.20378112792969,
+      "at_hard_cut": false
+    },
+    {
+      "text": "भूल",
+      "start": 25.224,
+      "end": 25.549,
+      "chunk_index": 0,
+      "clarity_db": 31.442989349365234,
+      "at_hard_cut": false
+    },
+    {
+      "text": "गई",
+      "start": 25.549,
+      "end": 25.92,
+      "chunk_index": 0,
+      "clarity_db": 27.270248413085938,
+      "at_hard_cut": false
+    },
+    {
+      "text": "अब",
+      "start": 26.171,
+      "end": 26.416,
+      "chunk_index": 0,
+      "clarity_db": 32.19963073730469,
+      "at_hard_cut": false
+    },
+    {
+      "text": "वह",
+      "start": 26.416,
+      "end": 26.761,
+      "chunk_index": 0,
+      "clarity_db": 34.05922317504883,
+      "at_hard_cut": false
+    },
+    {
+      "text": "आरव",
+      "start": 26.818,
+      "end": 27.217,
+      "chunk_index": 0,
+      "clarity_db": 31.306507110595703,
+      "at_hard_cut": false
+    },
+    {
+      "text": "को",
+      "start": 27.243,
+      "end": 27.447,
+      "chunk_index": 0,
+      "clarity_db": 31.185396194458008,
+      "at_hard_cut": false
+    },
+    {
+      "text": "देख",
+      "start": 27.487,
+      "end": 27.798,
+      "chunk_index": 0,
+      "clarity_db": 28.36248016357422,
+      "at_hard_cut": false
+    },
+    {
+      "text": "कर",
+      "start": 29.83,
+      "end": 30.136,
+      "chunk_index": 0,
+      "clarity_db": 31.85566520690918,
+      "at_hard_cut": false
+    },
+    {
+      "text": "चहचहाने",
+      "start": 30.136,
+      "end": 30.824,
+      "chunk_index": 0,
+      "clarity_db": 33.16843795776367,
+      "at_hard_cut": false
+    },
+    {
+      "text": "लगती",
+      "start": 30.824,
+      "end": 31.23,
+      "chunk_index": 0,
+      "clarity_db": 32.2105827331543,
+      "at_hard_cut": false
+    },
+    {
+      "text": "है",
+      "start": 31.23,
+      "end": 31.533,
+      "chunk_index": 0,
+      "clarity_db": 25.981414794921875,
+      "at_hard_cut": false
+    }
+  ]
+}

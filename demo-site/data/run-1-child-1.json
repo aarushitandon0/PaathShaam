@@ -32,13 +32,13 @@
   ],
   "run": {
     "approved": true,
-    "approved_at": "2026-12-27T08:32:42",
+    "approved_at": "2026-12-28T15:31:28",
     "book_id": "",
-    "call_at": "2026-12-27T19:00",
+    "call_at": "2026-12-28T19:00",
     "call_time_label": "7:00 pm",
     "campaign_id": null,
     "class_id": 1,
-    "created_at": "2026-12-27T08:32:42",
+    "created_at": "2026-12-28T15:31:28",
     "demo": true,
     "id": 1,
     "language_code": "hi-IN",
@@ -48,7 +48,7 @@
       "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
       "Aarav: simulated at 38 wcpm",
       "Diya: simulated at 72 wcpm",
-      "Kabir: simulated at 64 wcpm"
+      "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm"
     ],
     "page": 32,
     "passage_source": "sample:hindi_class3_baag.txt",

@@ -20,18 +20,29 @@ except ImportError:  # pragma: no cover - only hit when dotenv is absent
 #: Where we look for a ``.env`` file: the repository root, one level above /backend.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+#: The backend package's own directory's parent, i.e. /backend.
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
+#: Both places a ``.env`` may live, in the order they are tried.  The repo root
+#: comes first so a key there wins, and ``backend/.env`` is accepted too because
+#: that is where the key is easiest to keep next to the code that uses it.
+#: Both paths are covered by ``.gitignore`` and ``.vercelignore``.
+DOTENV_PATHS = (REPO_ROOT / ".env", BACKEND_ROOT / ".env")
+
 
 def load_env(dotenv_path: Path | None = None) -> None:
     """Load ``.env`` into the process environment, if python-dotenv is installed.
 
     Existing environment variables always win, so an exported key or a CI secret
-    is not overwritten by a stale file.
+    is not overwritten by a stale file.  With no path given, both the repository
+    root and ``backend/.env`` are loaded, the first one found winning.
     """
     if load_dotenv is None:
         return
-    path = dotenv_path or (REPO_ROOT / ".env")
-    if path.exists():
-        load_dotenv(path, override=False)
+    paths = (dotenv_path,) if dotenv_path is not None else DOTENV_PATHS
+    for path in paths:
+        if path is not None and path.exists():
+            load_dotenv(path, override=False)
 
 
 class MissingAPIKey(RuntimeError):
@@ -99,6 +110,23 @@ class ScoringConfig:
     #: A word whose audio sits fewer than this many dB above the call's noise
     #: floor is unsure rather than wrong or skipped.
     min_clarity_db: float = 6.0
+    #: When the first word Saaras timed starts this many seconds or more into
+    #: the recording, the start of the reading was not transcribed at all, so
+    #: the passage words before that first word are *unsure* rather than
+    #: *skipped*: the app may simply have missed them.
+    late_start_seconds: float = 1.0
+    #: How many adjacent transcript words may be joined back into one printed
+    #: word.  A hyphenated word like "सुबह-सुबह" comes back as two, and a
+    #: compound like "देखकर" can come back as "देख" + "कर"; three covers both
+    #: with room for one more part, and never joins a whole phrase.
+    max_merge_parts: int = 3
+    #: The longest silence, in seconds, that may sit between two parts being
+    #: joined back into one printed word.  In the synthetic reading the two
+    #: halves of "सुबह-सुबह" and "धीरे-धीरे" were 0.000s and 0.004s apart, while
+    #: "देख" and "कर" were 2.032s apart - the planted hesitation, which is a
+    #: thing the teacher needs to see and must not be joined over.  A quarter of
+    #: a second is far above a split and far below any pause worth reporting.
+    max_merge_gap_seconds: float = 0.25
     #: Words correct per minute below which the teacher sees "needs help".
     #: 60 is NIPUN Bharat's Class 3 goal: the mission's Lakshya for the end of
     #: Class 3 is reading a grade-level text aloud at 60 words per minute with
@@ -110,6 +138,14 @@ class ScoringConfig:
     max_error_rate: float = 0.20
     #: Saaras model.  Word timestamps and keyterms need saaras:v4.
     stt_model: str = "saaras:v4"
+    #: Whether tonight's page is sent to Saaras as keyterms.  Keyterms help it
+    #: recognise names and uncommon words, and the worry was that a keyterm is
+    #: also a hint that could pull a misread word back to the printed one.  On
+    #: the synthetic reading that turned out not to happen: scored again with
+    #: this off, the transcript came back the same word for word and to the
+    #: millisecond bar one token, and the planted misread was missed either way
+    #: (see README, "Testing on a planted-mistake reading").  Left on.
+    use_keyterms: bool = True
     #: Seconds of audio per synchronous Saaras request.  The API's hard limit is 30.
     max_chunk_seconds: float = 28.0
     #: Readings longer than this go to the Saaras Batch API instead of being cut
@@ -167,6 +203,15 @@ class ScoringConfig:
                 )
             ),
             min_clarity_db=_env_float("PAATHSHAAM_MIN_CLARITY_DB", cls.min_clarity_db),
+            late_start_seconds=_env_float(
+                "PAATHSHAAM_LATE_START_SECONDS", cls.late_start_seconds
+            ),
+            max_merge_parts=int(
+                _env_float("PAATHSHAAM_MAX_MERGE_PARTS", cls.max_merge_parts)
+            ),
+            max_merge_gap_seconds=_env_float(
+                "PAATHSHAAM_MAX_MERGE_GAP_SECONDS", cls.max_merge_gap_seconds
+            ),
             wcpm_target=_env_float("PAATHSHAAM_WCPM_TARGET", cls.wcpm_target),
             max_error_rate=_env_float("PAATHSHAAM_MAX_ERROR_RATE", cls.max_error_rate),
             stt_model=os.environ.get("PAATHSHAAM_STT_MODEL", cls.stt_model).strip()
@@ -178,6 +223,7 @@ class ScoringConfig:
                 "PAATHSHAAM_BATCH_OVER_SECONDS", cls.batch_over_seconds
             ),
             use_batch=_env_bool("PAATHSHAAM_USE_BATCH", cls.use_batch),
+            use_keyterms=_env_bool("PAATHSHAAM_USE_KEYTERMS", cls.use_keyterms),
             batch_poll_seconds=_env_float(
                 "PAATHSHAAM_BATCH_POLL_SECONDS", cls.batch_poll_seconds
             ),
@@ -225,6 +271,15 @@ class ScoringConfig:
             )
         if self.batch_over_seconds <= 0:
             raise ValueError("batch_over_seconds must be greater than 0")
+        if self.max_merge_gap_seconds < 0:
+            raise ValueError("max_merge_gap_seconds cannot be negative")
+        if self.late_start_seconds < 0:
+            raise ValueError("late_start_seconds cannot be negative")
+        if self.max_merge_parts < 2:
+            raise ValueError(
+                "max_merge_parts must be at least 2: joining fewer than two "
+                "transcript words is not a join"
+            )
         if self.batch_poll_seconds <= 0 or self.batch_timeout_seconds <= 0:
             raise ValueError("the batch poll and timeout must be greater than 0")
         if self.doc_ai_poll_seconds <= 0 or self.doc_ai_timeout_seconds <= 0:

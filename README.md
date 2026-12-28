@@ -303,13 +303,148 @@ down to 360 px wide:
 
 ---
 
+## Testing on a planted-mistake reading
+
+The engine had been tested on hand-written transcripts and on audio whose
+mistakes nobody had written down first. So one labelled test reading was made
+where the answer key came **before** the audio: the four mistakes were written
+down, the reading was then produced to contain exactly those, and the engine was
+marked against the key without anything being tuned to make it pass.
+
+**What the reading is.** Bulbul (`bulbul:v4-flash`, speaker `chhavi_hi_kids`,
+pace 0.8) reads a deliberately corrupted copy of
+`samples/hindi_class3_baag.txt` at 8 kHz mono. The catalog publishes no age for
+any persona and the "kids" styles are voices for speaking *to* children, so the
+pitch is raised 12% with numpy and scipy to sound younger, about two seconds of
+room tone is spliced into the break before the hard word, and light band-limited
+hiss is mixed in at 26 dB SNR. **It is not a child, and it is never shown as
+one:** the morning list labels it *synthetic test reading (Bulbul voice, planted
+mistakes)*.
+
+```bash
+cd backend
+python scripts/make_synthetic_reading.py --budget 2   # one Bulbul call, one Saaras run
+```
+
+The answer key, the text Bulbul was given, the score and the marking are in
+`samples/readings/`; the WAV stays git-ignored with every other recording.
+
+**How it did: 3 caught, 0 unsure, 1 missed of 4 planted** — the same before and
+after the fixes below.
+
+| Planted mistake | What the engine said | |
+|---|---|---|
+| **ऊँची** left out | marked **skipped** | caught |
+| **बाग** read as **बाघ** | marked **correct**, heard बाग | **missed** |
+| **चिड़िया** said twice | printed word stayed correct, the repeat listed under "said but not on the page" | caught |
+| **~2 s hesitation** before चहचहाने | 2.3 s of silence in the word timestamps, the word itself correct | caught |
+
+The reading also found two faults nobody planted, both in the engine rather than
+in the child. Both are now fixed, and the fix was measured on this same reading
+with **no new Saaras call**: the transcript it produced was rebuilt from the
+saved report and re-scored, and the rebuild is checked rather than trusted — with
+the two fixes switched off it has to reproduce all 66 of the cached report's
+statuses, which it does.
+
+```bash
+cd backend
+python scripts/rescore_synthetic_from_cache.py          # free; --write updates the cache
+```
+
+| The page as a whole | before the fixes | after |
+|---|---|---|
+| correct | 57 | 59 |
+| wrong | 2 | 0 |
+| skipped | 6 | 1 |
+| unsure | 1 | 6 |
+| accuracy | 87.7% | 98.3% |
+| words correct per minute | 116.1 | 120.1 |
+| said but not on the page | 5 | 3 |
+
+**Fault 1: hyphenated and split words were marked wrong for being split.**
+Saaras returned सुबह-सुबह and धीरे-धीरे as सुबह and धीरे, with the second halves
+in the "said but not on the page" list, and both printed words were marked
+**wrong** at 0.5 similarity. That broke this project's own rule that a child is
+never marked wrong on a word the app misheard: the child said the word correctly
+and the app's own tokenisation turned it into a mistake. Before the alignment
+runs, any run of up to three adjacent transcript words whose normalised forms
+spell a normalised passage word is now joined back into one word, spanning the
+first part's start to the last part's end. Both words are now **correct**, and
+the teacher's report says which words were joined.
+
+A run is never joined when one of its own parts already spells that passage
+word, so the planted repeat (चिड़िया चिड़िया) still shows as a word said twice.
+
+**Fault 2: the opening of the reading was blamed on the child.** Saaras's first
+timed word starts at 2.06 s, so हमारे गाँव में एक छोटा came back with no
+transcript at all and were marked *skipped* — five of the six skipped words on
+this page were this fault, not the planted skip. When the first timed word
+starts a second or more into the recording, those leading words are now
+**unsure**, never skipped, and the report says why. A transcript that begins at
+once still marks an unread opening as skipped, and a late start never excuses a
+skip in the middle of the page.
+
+**A third fault, found by the fix for the first one.** Joining देख + कर back into
+देखकर looked right and was not: the two are 2.032 s apart, because the planted
+hesitation falls *inside* that word. Joining them swallowed the pause, and the
+engine stopped reporting the hesitation at all. Two parts are therefore only
+joined across a silence of at most 0.25 s — in this reading the two halves of
+सुबह-सुबह and धीरे-धीरे are 0.000 s and 0.004 s apart, so the real splits are far
+inside it. देखकर stays *unsure* (heard as देख, 60% alike), कर stays in the "said
+but not on the page" list, and the 2.3 s hesitation is reported as before. This
+is why the after column has six unsure words and three extras rather than five
+and two.
+
+**Why the misread is still missed, and what was tested.** Saaras transcribed बाघ
+as बाग, so the alignment never saw a substitution at all. The first suspicion was
+Paathshaam's own doing: every passage word is sent as a keyterm, बाग among them,
+and a keyterm biases recognition towards the printed word — which is exactly the
+word a minimal-pair misreading has to be told apart from. **That was measured,
+and it is not the cause.** The same audio was scored once more with the page not
+sent as keyterms at all:
+
+```bash
+cd backend
+python scripts/compare_keyterms.py --budget 0.4   # one Saaras run, about 0.26 credits
+```
+
+| | with keyterms | without keyterms |
+|---|---|---|
+| बाग (read as बाघ) | heard बाग, **correct** | heard बाग, **correct** |
+| every other word's status | — | unchanged |
+| correct / wrong / skipped / unsure | 59 / 0 / 1 / 6 | 59 / 0 / 1 / 6 |
+| accuracy | 98.3% | 98.3% |
+| words correct per minute | 120.1 | 120.1 |
+| said but not on the page | चिड़िया, छोटे, कर | चिड़िया, **चू**, कर |
+
+The two transcripts came back word for word and millisecond for millisecond
+identical bar one token: a spurious छोटे became a spurious चू. The misread was
+missed either way, so **on this reading the keyterms neither caused the miss nor
+helped**, and the real explanation lies in the audio or in Saaras's own language
+model — ग and घ differ only by aspiration, which an 8 kHz line carries poorly,
+and Bulbul's own rendering of बाघ may never have been distinct in the first
+place. Keyterms are therefore **kept on**, which is also the conservative choice:
+the one effect measured was a slightly less odd spurious token. One reading is
+not enough to drop a feature the docs recommend for names and uncommon words, and
+dropping them would cost exactly the recognition help a real child's reading of
+an uncommon word needs.
+
+**What is still missed.** A word read as a minimal pair of the printed word is
+invisible to this engine when Saaras hears the printed word, and no scoring rule
+can recover it. Three spurious or duplicate tokens on a 66-word page also remain
+in the "said but not on the page" list. Nothing was tuned to make any of this
+pass, and the pre-fix scoring is kept on disk in
+`samples/readings/synthetic_child_reading.report.before_fixes.json`.
+
+---
+
 ## What is real and what is simulated
 
 This section describes the project honestly as of this commit.
 
 ### Built and running against the live Sarvam APIs
 
-- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, covered by 569 unit tests that need no key.
+- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, covered by 592 unit tests that need no key.
 - **Tonight's page:** Sarvam 105B reading the teacher's sentence, Document AI Parse on the real NCERT PDF, and cleanup that removes headers, page furniture and exercises from the page.
 - **The register photo:** Document AI Extract with its per-field confidence, checks on each row, spoken corrections, and a save that creates every child with no consent.
 - **Placing calls:** instant outbound calls and campaigns are both built against the live APIs, along with downloading and scoring each recording when the webhook arrives.
@@ -319,7 +454,7 @@ This section describes the project honestly as of this commit.
 | What | Why |
 |---|---|
 | **A family's phone ringing in the demo** | A Sarvam phone number needs KYC approval, which is not instant. Demo mode runs the whole flow without one, but it cannot show a real phone ringing. |
-| **Accuracy on real children's voices** | The engine is tested on hand-made transcripts and synthetic phone audio, but it has not yet been measured on real Class 3 children reading over an 8 kHz line. This is the project's biggest open question. |
+| **Accuracy on real children's voices** | The engine is tested on hand-made transcripts and on a [planted-mistake reading in a Bulbul voice](#testing-on-a-planted-mistake-reading), where it caught 3 of 4 planted mistakes and showed three faults of its own, all three now fixed, but it has not yet been measured on real Class 3 children reading over an 8 kHz line. This is the project's biggest open question. |
 | **Document AI on a real Devanagari textbook page** | Parse is tested against the block shapes in Sarvam's docs, but how well it reads a printed Rimjhim page still needs checking with a key. |
 | **Extract on a Devanagari register** | The sample register is in Latin letters because the image generator here cannot shape Devanagari, so the Devanagari case still needs a manual test. |
 | **How reliably consent is understood** | Only an explicit spoken yes sets the flag, and the fallback is unit tested on Sarvam's documented payloads, but how well a real parent's "हो, चालेल" is caught has not been tested yet. |
@@ -363,7 +498,7 @@ cp .env.example .env            # on Windows: copy .env.example .env
 
 cd backend
 python -m paathshaam.seed       # creates the demo class, Class 3B
-python -m pytest                # 569 tests, no key or network needed
+python -m pytest                # 603 tests, no key or network needed
 uvicorn paathshaam.api:app --reload --port 8000
 ```
 

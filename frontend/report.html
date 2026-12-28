@@ -21,7 +21,8 @@
     <div>
       <strong>Demo mode</strong>
       <p>No call was placed for this list. Each reading is marked below as
-         scored from a saved recording, or simulated from the page.</p>
+         scored from a saved recording, simulated from the page, or a synthetic
+         test reading in a Bulbul voice with mistakes planted in it on purpose.</p>
     </div>
   </div>
 
@@ -102,6 +103,14 @@ function reportRow(row) {
     demo.className = 'pill demo';
     demo.textContent = 'simulated';
     summary.appendChild(demo);
+  } else if (row.source === 'synthetic') {
+    /* Bulbul reading a corrupted copy of the page, with the mistakes written
+       down before the audio was made. The engine scored it for real, so the
+       numbers are real - but nobody read it, and the label never says child. */
+    const test = document.createElement('span');
+    test.className = 'pill demo';
+    test.textContent = 'synthetic test reading (Bulbul voice, planted mistakes)';
+    summary.appendChild(test);
   } else if (view.demo && row.source === 'recording') {
     const real = document.createElement('span');
     real.className = 'pill demo';

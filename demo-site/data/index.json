@@ -20,8 +20,8 @@
     "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
     "Aarav: simulated at 38 wcpm",
     "Diya: simulated at 72 wcpm",
-    "Kabir: simulated at 64 wcpm",
-    "Every reading on this list is simulated from the page itself and is labelled 'simulated'. Put a scored reading in samples/readings/ and run this again to include a real one."
+    "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm",
+    "One reading on this list is the synthetic test reading: Bulbul reading a deliberately corrupted copy of the page, with one skipped word, one misread word, one repeated word and a two-second hesitation written down before the audio was made. The real engine scored it, so its numbers are measured rather than made up, and it is labelled 'synthetic test reading (Bulbul voice, planted mistakes)' everywhere it appears. No child read it."
   ],
   "run_id": 1
 }

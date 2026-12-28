@@ -123,7 +123,9 @@ def test_every_simulated_reading_says_it_is_simulated(db, seeded, config):
     ).fetchall()
     assert scored, "the demo produced no scored readings at all"
     for row in scored:
-        assert row["source"] == "simulated"
+        # A demo row is made up from the page, or is the labelled synthetic test
+        # reading - never anything that could pass for a real call.
+        assert row["source"] in ("simulated", "synthetic")
         assert "DEMO MODE" in row["notes_json"]
     assert get_run(db, run_id).demo is True
 

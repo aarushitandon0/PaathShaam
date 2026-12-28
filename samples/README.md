@@ -40,6 +40,34 @@ Recordings belong in `recordings/`, which `.gitignore` excludes: a child's audio
 is never committed, and the real pipeline deletes it once the reading is scored.
 
 
+## The synthetic test reading
+
+`readings/` holds one labelled test reading and its paperwork. It is **not a
+child**: it is Bulbul reading a deliberately corrupted copy of
+`hindi_class3_baag.txt`, pitch-raised to sound younger and mixed with light
+phone-line noise, with four mistakes planted in it on purpose - one skipped
+word, one word misread as a similar one, one repeated word, and about two
+seconds of hesitation before a hard word.
+
+| File | What it is |
+|---|---|
+| `synthetic_mistakes.json` | the answer key, written **before** the audio was made |
+| `synthetic_child_reading.text.txt` | the corrupted text Bulbul was given |
+| `synthetic_child_reading.wav` | the reading itself (git-ignored, like every WAV here) |
+| `synthetic_child_reading.report.json` | the score the real engine gave it |
+| `synthetic_check.json` | how the engine was marked against the key |
+| `synthetic_child_reading.report.before_fixes.json` | the score before the split-word and late-start fixes, kept so the README's before figures can be checked |
+| `synthetic_child_reading.no_keyterms.report.json` | the same audio scored with the page not sent to Saaras as keyterms |
+| `synthetic_child_reading.no_keyterms.words.json` | the words Saaras returned on that run, so every later comparison costs nothing |
+
+Rebuild it with `python scripts/make_synthetic_reading.py` from `backend/`,
+which spends about 0.9 credits and nothing at all if the files are already
+there. The results are written up in
+[the README](../README.md#testing-on-a-planted-mistake-reading). The reading
+appears on the demo morning list labelled *synthetic test reading (Bulbul voice,
+planted mistakes)* and is never labelled real.
+
+
 ## The sample class register page
 
 `class_register_sample.png` is one page of a class register, drawn by

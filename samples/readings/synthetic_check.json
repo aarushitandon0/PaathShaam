@@ -1,0 +1,143 @@
+{
+  "what_this_is": "How the scoring engine did on a synthetic test reading with four mistakes planted in it in advance. Bulbul voice, not a child.",
+  "speaker": "chhavi_hi_kids",
+  "model": "bulbul:v4-flash",
+  "audio": {
+    "sample_rate": 8000,
+    "seconds_from_bulbul": 33.19,
+    "seconds_after_pitch": 29.64,
+    "seconds_final": 31.64,
+    "pitch_factor": 1.12,
+    "pause_spliced_at_seconds": 27.77,
+    "pause_seconds": 2.0,
+    "noise_snr_db": 26.0,
+    "candidate_pauses": [
+      [
+        15.34,
+        15.46
+      ],
+      [
+        16.98,
+        17.16
+      ],
+      [
+        17.74,
+        17.98
+      ],
+      [
+        19.54,
+        19.78
+      ],
+      [
+        21.38,
+        21.56
+      ],
+      [
+        22.8,
+        22.96
+      ],
+      [
+        25.98,
+        26.16
+      ],
+      [
+        26.72,
+        26.8
+      ],
+      [
+        27.72,
+        27.82
+      ],
+      [
+        29.02,
+        29.1
+      ],
+      [
+        29.54,
+        29.62
+      ]
+    ]
+  },
+  "outcomes": {
+    "caught": 3,
+    "unsure": 0,
+    "missed": 1
+  },
+  "mistakes": [
+    {
+      "kind": "skipped",
+      "word": "ऊँची",
+      "occurrence": 1,
+      "detail": "left out altogether",
+      "expected_status": [
+        "skipped"
+      ],
+      "outcome": "caught",
+      "engine_said": "marked skipped",
+      "status": "skipped",
+      "heard": null,
+      "similarity": 0.0,
+      "gap_seconds": null
+    },
+    {
+      "kind": "misread",
+      "word": "बाग",
+      "occurrence": 1,
+      "detail": "read as बाघ, one letter away",
+      "expected_status": [
+        "unsure",
+        "wrong"
+      ],
+      "outcome": "missed",
+      "engine_said": "marked correct, heard 'बाग'",
+      "status": "correct",
+      "heard": "बाग",
+      "similarity": 1.0,
+      "gap_seconds": null
+    },
+    {
+      "kind": "repeated",
+      "word": "चिड़िया",
+      "occurrence": 1,
+      "detail": "said twice",
+      "expected_status": [
+        "correct"
+      ],
+      "outcome": "caught",
+      "engine_said": "the printed word stayed correct and the repeat was listed as said but not on the page",
+      "status": "correct",
+      "heard": "चिड़िया",
+      "similarity": 1.0,
+      "gap_seconds": null
+    },
+    {
+      "kind": "long_pause",
+      "word": "चहचहाने",
+      "occurrence": 1,
+      "detail": "about 2 seconds of hesitation before this word",
+      "expected_status": [
+        "correct"
+      ],
+      "outcome": "caught",
+      "engine_said": "2.3s of silence before the word in the timestamps, and the word itself was marked correct",
+      "status": "correct",
+      "heard": "चहचहाने",
+      "similarity": 1.0,
+      "gap_seconds": 2.34
+    }
+  ],
+  "engine_counts": {
+    "correct": 59,
+    "wrong": 0,
+    "skipped": 1,
+    "unsure": 6,
+    "total": 66
+  },
+  "wcpm": 120.1,
+  "extra_words": [
+    "चिड़िया",
+    "छोटे",
+    "कर"
+  ],
+  "scored_by": "Re-scored from the reading's own transcript after the split-word and late-start fixes, with no new Saaras call."
+}

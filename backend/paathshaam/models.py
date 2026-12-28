@@ -110,6 +110,22 @@ class WordResult:
             "reason": self.reason,
         }
 
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "WordResult":
+        """Rebuild one word's verdict from :meth:`to_dict`'s output."""
+        return cls(
+            index=int(payload["index"]),
+            passage_word=str(payload["passage_word"]),
+            normalized=str(payload.get("normalized") or ""),
+            status=WordStatus(str(payload["status"])),
+            heard=payload.get("heard"),
+            similarity=payload.get("similarity"),
+            start=payload.get("start"),
+            end=payload.get("end"),
+            clarity_db=payload.get("clarity_db"),
+            reason=str(payload.get("reason") or ""),
+        )
+
 
 @dataclass
 class ReadingReport:
@@ -169,3 +185,22 @@ class ReadingReport:
             "thresholds": self.thresholds,
             "notes": self.notes,
         }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "ReadingReport":
+        """Rebuild a report saved by :meth:`to_dict`.
+
+        ``counts`` and ``accuracy`` are not restored because both are derived
+        from the words, so a saved report can never disagree with itself.
+        """
+        return cls(
+            language_code=str(payload.get("language_code") or ""),
+            words=[WordResult.from_dict(w) for w in payload.get("words", [])],
+            extra_words=list(payload.get("extra_words") or []),
+            wcpm=payload.get("wcpm"),
+            reading_seconds=payload.get("reading_seconds"),
+            needs_help=bool(payload.get("needs_help", False)),
+            needs_help_reasons=list(payload.get("needs_help_reasons") or []),
+            thresholds=dict(payload.get("thresholds") or {}),
+            notes=list(payload.get("notes") or []),
+        )

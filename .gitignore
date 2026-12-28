@@ -37,7 +37,19 @@ chunks/
 # reading goes for the demo export to score with the real engine, so it is a
 # recordings folder too and is ignored for the same reason.
 recordings/
-samples/readings/
+samples/readings/*
+# ...except the synthetic test reading's paperwork, which is the answer key, the
+# text Bulbul was given, the score the engine gave it and how it was marked.
+# None of it is a child: no child's voice, no child's words, no number. The
+# audio itself (synthetic_child_reading.wav) stays ignored with everything else
+# in the folder, so no WAV here can ever be committed by accident.
+!samples/readings/synthetic_mistakes.json
+!samples/readings/synthetic_child_reading.text.txt
+!samples/readings/synthetic_child_reading.report.json
+!samples/readings/synthetic_check.json
+!samples/readings/synthetic_child_reading.report.before_fixes.json
+!samples/readings/synthetic_child_reading.no_keyterms.report.json
+!samples/readings/synthetic_child_reading.no_keyterms.words.json
 *.mp3
 *.m4a
 *.ogg

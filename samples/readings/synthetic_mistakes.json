@@ -1,0 +1,48 @@
+{
+  "what_this_is": "A synthetic test reading: Bulbul reading a deliberately corrupted copy of samples/hindi_class3_baag.txt. It is NOT a child and is never labelled a real reading.",
+  "passage": "samples/hindi_class3_baag.txt",
+  "language_code": "hi-IN",
+  "child_version_text": "हमारे गाँव में एक छोटा बाघ है। उस बाग में आम और अमरूद के पेड़ हैं। सुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया चिड़िया देखी। चिड़िया का घोंसला पेड़ की डाल पर था। उसमें तीन छोटे बच्चे थे। आरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई। अब वह आरव को देखकर, चहचहाने लगती है।",
+  "pause_seconds": 2.0,
+  "pause_before_word": "चहचहाने",
+  "pause_char_offset": 301,
+  "mistakes": [
+    {
+      "kind": "skipped",
+      "word": "ऊँची",
+      "occurrence": 1,
+      "detail": "left out altogether",
+      "expected_status": [
+        "skipped"
+      ]
+    },
+    {
+      "kind": "misread",
+      "word": "बाग",
+      "occurrence": 1,
+      "detail": "read as बाघ, one letter away",
+      "expected_status": [
+        "unsure",
+        "wrong"
+      ]
+    },
+    {
+      "kind": "repeated",
+      "word": "चिड़िया",
+      "occurrence": 1,
+      "detail": "said twice",
+      "expected_status": [
+        "correct"
+      ]
+    },
+    {
+      "kind": "long_pause",
+      "word": "चहचहाने",
+      "occurrence": 1,
+      "detail": "about 2 seconds of hesitation before this word",
+      "expected_status": [
+        "correct"
+      ]
+    }
+  ]
+}

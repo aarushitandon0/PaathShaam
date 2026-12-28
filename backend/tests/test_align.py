@@ -278,3 +278,148 @@ def test_normalisation_is_applied_before_comparing(config):
     results, _ = score_alignment(["बाग।"], [spoken("बाग", 0, 0.4)], config)
     assert results[0].status is WordStatus.CORRECT
     assert results[0].passage_word == "बाग।"  # the page is shown as printed
+
+
+# --- a printed word that came back broken in two ----------------------------
+#
+# Saaras hands "सुबह-सुबह" back as two words and can split a compound like
+# "देखकर" into "देख" + "कर".  Both are the child reading the printed word, so
+# neither may cost a mark (CLAUDE.md: never mark a child wrong on a word the
+# app got wrong itself).
+
+
+def test_hyphenated_word_heard_as_its_two_parts_is_correct(config):
+    passage = ["सुबह-सुबह", "बच्चे", "वहाँ"]
+    words = [
+        spoken("सुबह", 6.4, 6.8),
+        spoken("सुबह", 6.8, 7.2),
+        spoken("बच्चे", 7.2, 7.6),
+        spoken("वहाँ", 7.6, 7.9),
+    ]
+    results, extra = score_alignment(passage, words, config)
+    assert statuses(results) == ["correct", "correct", "correct"]
+    assert extra == []
+    # The merged word keeps the whole span, first part's start to last's end.
+    assert results[0].start == 6.4
+    assert results[0].end == 7.2
+    assert results[0].heard == "सुबहसुबह"
+
+
+def test_split_compound_is_put_back_together(config):
+    passage = ["आरव", "को", "देखकर", "चहचहाने"]
+    words = [
+        spoken("आरव", 1.0, 1.4),
+        spoken("को", 1.4, 1.6),
+        spoken("देख", 1.6, 1.9),
+        spoken("कर", 1.9, 2.1),
+        spoken("चहचहाने", 2.1, 2.7),
+    ]
+    results, extra = score_alignment(passage, words, config)
+    assert statuses(results) == ["correct"] * 4
+    assert extra == []
+    assert results[2].heard == "देखकर"
+
+
+def test_merging_reports_what_it_joined(config):
+    notes: list[str] = []
+    score_alignment(
+        ["सुबह-सुबह"],
+        [spoken("सुबह", 0.1, 0.4), spoken("सुबह", 0.4, 0.7)],
+        config,
+        notes=notes,
+    )
+    assert any("as one word" in note for note in notes)
+
+
+def test_a_repeated_word_is_never_merged_away(config):
+    """The planted repeat has to stay visible as a word said twice."""
+    passage = ["एक", "चिड़िया", "देखी"]
+    words = [
+        spoken("एक", 0.1, 0.3),
+        spoken("चिड़िया", 0.3, 0.8),
+        spoken("चिड़िया", 0.8, 1.3),
+        spoken("देखी", 1.3, 1.7),
+    ]
+    results, extra = score_alignment(passage, words, config)
+    assert statuses(results) == ["correct", "correct", "correct"]
+    assert extra == ["चिड़िया"]
+
+
+def test_unrelated_neighbours_are_not_glued_together(config):
+    """Only a run that spells a printed word is joined, never a phrase."""
+    passage = ["तीन", "छोटे", "बच्चे"]
+    words = [
+        spoken("तीन", 0.1, 0.4),
+        spoken("छोटे", 0.4, 0.8),
+        spoken("बच्चे", 0.8, 1.2),
+    ]
+    merged, _ = score_alignment(passage, words, config)
+    assert [r.heard for r in merged] == ["तीन", "छोटे", "बच्चे"]
+
+
+# --- the start of the recording ---------------------------------------------
+#
+# When Saaras's first timed word starts seconds into the audio, the opening of
+# the reading never reached it, so the words before it are unsure, not skipped.
+
+
+def test_words_before_a_late_first_word_are_unsure_not_skipped(config):
+    """The child read "हमारे गाँव में एक छोटा" and Saaras heard none of it."""
+    words = [spoken(w, 2.1 + i * 0.4, 2.4 + i * 0.4) for i, w in enumerate(PASSAGE[5:])]
+    results, _ = score_alignment(PASSAGE, words, config)
+    assert statuses(results) == ["unsure"] * 5 + ["correct", "correct"]
+    assert "2.1s" in results[0].reason
+
+
+def test_a_late_start_is_reported_to_the_teacher(config):
+    notes: list[str] = []
+    words = [spoken(w, 2.1 + i * 0.4, 2.4 + i * 0.4) for i, w in enumerate(PASSAGE[5:])]
+    score_alignment(PASSAGE, words, config, notes=notes)
+    assert any("first word starts" in note for note in notes)
+
+
+def test_a_prompt_start_still_marks_the_opening_skipped(config):
+    """A transcript that begins at once was not cut: those words were skipped."""
+    words = [spoken(w, 0.2 + i * 0.4, 0.5 + i * 0.4) for i, w in enumerate(PASSAGE[5:])]
+    results, _ = score_alignment(PASSAGE, words, config)
+    assert statuses(results) == ["skipped"] * 5 + ["correct", "correct"]
+
+
+def test_a_late_start_does_not_excuse_a_skip_in_the_middle(config):
+    """Only the words before the first heard word are covered by the rule."""
+    heard = [w for i, w in enumerate(PASSAGE) if i != 4]
+    words = [spoken(w, 2.1 + i * 0.4, 2.4 + i * 0.4) for i, w in enumerate(heard)]
+    results, _ = score_alignment(PASSAGE, words, config)
+    assert results[4].status is WordStatus.SKIPPED
+
+
+def test_a_hesitation_inside_a_word_is_not_joined_over(config):
+    """देख ... two seconds ... कर is a child hesitating, not a split word.
+
+    Joining the two would hide the pause, and the pause is the thing the
+    teacher needs to see. The word itself is still never marked wrong.
+    """
+    passage = ["आरव", "को", "देखकर", "चहचहाने"]
+    words = [
+        spoken("आरव", 26.8, 27.2),
+        spoken("को", 27.2, 27.4),
+        spoken("देख", 27.4, 27.8),
+        spoken("कर", 29.8, 30.1),  # 2.0s later
+        spoken("चहचहाने", 30.1, 30.8),
+    ]
+    results, extra = score_alignment(passage, words, config)
+    assert results[2].status is WordStatus.UNSURE
+    assert results[2].heard == "देख"
+    assert extra == ["कर"]
+    # The silence is still visible in the timestamps either side of it.
+    assert results[3].start - results[2].end == pytest.approx(2.3, abs=0.01)
+
+
+def test_the_join_gap_is_configurable(config):
+    """A longer cap joins the same two parts back together."""
+    passage = ["देखकर"]
+    words = [spoken("देख", 1.0, 1.4), spoken("कर", 3.4, 3.7)]
+    loose = ScoringConfig(max_merge_gap_seconds=3.0)
+    results, extra = score_alignment(passage, words, loose)
+    assert results[0].status is WordStatus.CORRECT
+    assert extra == []

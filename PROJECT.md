@@ -37,7 +37,7 @@ A phone call is used because it reaches every home, whether the family has a sma
 6. **Next.** Demo video and submission.
 
 The whole loop runs: she says the page, every consented child is called and
-reads, and the next morning she gets a short list. 569 tests run with no API
+reads, and the next morning she gets a short list. 603 tests run with no API
 key, no recordings, no textbook PDF and no phone line. What is still simulated,
 and the gaps found in Sarvam's docs, are set out honestly in
 [README.md](README.md#what-is-real-and-what-is-simulated).

@@ -123,7 +123,7 @@ def test_a_simulated_reading_says_so_on_its_face(site):
     report = json.loads((data / f"run-{run_id}-report.json").read_text(encoding="utf-8"))
 
     for row in report["rows"]:
-        assert row["source"] in ("simulated", "recording")
+        assert row["source"] in ("simulated", "recording", "synthetic")
     detail = json.loads(
         (data / f"run-{run_id}-child-{report['rows'][0]['child_id']}.json").read_text(
             encoding="utf-8"

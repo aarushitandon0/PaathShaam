@@ -197,6 +197,7 @@ def score_spoken_words(
         config,
         normalized_passage=norm_passage,
         normalized_spoken=norm_spoken,
+        notes=notes,
     )
 
     if not spoken_words:
@@ -242,12 +243,17 @@ def score_reading(
     work_dir: str | Path | None = None,
     telephone_filter: bool = False,
     client: Any | None = None,
+    keep_transcript: list[SpokenWord] | None = None,
 ) -> ReadingReport:
     """Score one child's reading from a recording and the printed page.
 
     Needs `SARVAM_API_KEY`, because it calls Saaras. The work directory keeps
     the converted audio and the chunks; a temporary one is used and removed if
     none is given, in keeping with deleting a child's audio once it is scored.
+
+    `keep_transcript`, when given, is filled with the words Saaras returned, so
+    a caller that paid for the call can save them and re-score later for
+    nothing. It holds words, never audio.
     """
     config = config or ScoringConfig.from_env()
     passage_text = read_passage(passage_path)
@@ -271,7 +277,12 @@ def score_reading(
         total_seconds = samples.shape[0] / sample_rate
         notes.append(f"{total_seconds:.1f}s of audio at {PHONE_SAMPLE_RATE} Hz mono")
 
-        keyterms = choose_keyterms(passage_words)
+        keyterms = choose_keyterms(passage_words) if config.use_keyterms else []
+        if not config.use_keyterms:
+            notes.append(
+                "the page was not sent to Saaras as keyterms, so nothing in the "
+                "transcript was hinted at by the printed words"
+            )
         distinct = len({normalize_word(w) for w in passage_words})
         if len(keyterms) >= MAX_KEYTERMS and distinct > MAX_KEYTERMS:
             notes.append(
@@ -292,6 +303,8 @@ def score_reading(
         notes.extend(stt_notes)
 
         measure_clarity(spoken_words, phone_wav)
+        if keep_transcript is not None:
+            keep_transcript.extend(spoken_words)
 
         # The transliteration API only has 11 languages, so the target is taken
         # from the passage's own script rather than from the call's language.

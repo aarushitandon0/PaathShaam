@@ -50,6 +50,17 @@ The scoring is the technical heart of Paathshaam. It has to be fair to the child
 
 ## 4. Lining the child's words up against the page
 
+- **A printed word that came back broken in two is put back together first.**
+  Saaras hands a hyphenated word like "सुबह-सुबह" back as two words, and a
+  compound like "देखकर" can come back as "देख" + "कर". Any run of up to three
+  adjacent transcript words whose normalised forms spell a normalised passage
+  word is joined into one, spanning the first part's start to the last part's
+  end, because the child read that word correctly and the app's own
+  tokenisation must not turn it into a mistake. A run is never joined when one
+  of its own parts already spells that passage word, so a repeated word stays
+  visible as a word said twice, and never across a silence longer than
+  `max_merge_gap_seconds` (0.25 s), because a child who stopped for two seconds
+  in the middle of a word has hesitated and the teacher has to see it.
 - The two word lists are aligned with a sequence alignment (Needleman-Wunsch
   style), where an exact match scores highest, a near match (small edit distance
   after normalisation) scores partly, and an insertion or skip costs a penalty.
@@ -66,7 +77,7 @@ This plan originally assumed Saaras returns a confidence score per word. **It
 does not.** The documented response carries only `text`, `start` and `end` per
 word; the only confidence-like field, `language_probability`, is about the
 detected language and not about the transcript. So "unsure" is decided from
-three signals the engine can measure for itself, checked in this order:
+four signals the engine can measure for itself, checked in this order:
 
 1. **A near miss.** When the word Saaras heard is between
    `unsure_similarity` (0.60) and `correct_similarity` (0.85) alike to the
@@ -77,7 +88,13 @@ three signals the engine can measure for itself, checked in this order:
    would fall below the near-miss band. One letter is exactly what a phone line
    invents, so any word within `unsure_max_edit_distance` (1) letters of the
    printed word is unsure whatever the similarity says.
-3. **Audio that is not clear above this call's noise floor.** A phone line is
+3. **The recording started before the transcript did.** When the first word
+   Saaras timed starts `late_start_seconds` (1.0) or more into the recording,
+   the opening of the reading never reached the transcript at all, so the
+   passage words before that first word are unsure rather than skipped: the
+   child may well have read them. Only the words before the first word heard
+   are covered, so a skip in the middle of the page is still a skip.
+4. **Audio that is not clear above this call's noise floor.** A phone line is
    never silent, so each word's loudest frame is measured against the 10th
    percentile of the call's own frame energy. A word sitting fewer than
    `min_clarity_db` (6 dB) above that floor is unsure. So is a word with no
