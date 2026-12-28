@@ -37,6 +37,7 @@ agent/
 frontend/
 samples/
 docs/
+video/
 out/
 __pycache__/
 *.py[cod]

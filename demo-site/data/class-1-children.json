@@ -3,7 +3,7 @@
     {
       "class_id": 1,
       "consent": true,
-      "consent_at": "2026-12-28T15:31:28",
+      "consent_at": "2026-12-29T04:25:01",
       "consent_call": null,
       "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
       "id": 1,
@@ -17,7 +17,7 @@
     {
       "class_id": 1,
       "consent": true,
-      "consent_at": "2026-12-28T15:31:28",
+      "consent_at": "2026-12-29T04:25:01",
       "consent_call": null,
       "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
       "id": 2,
@@ -31,7 +31,7 @@
     {
       "class_id": 1,
       "consent": true,
-      "consent_at": "2026-12-28T15:31:28",
+      "consent_at": "2026-12-29T04:25:01",
       "consent_call": null,
       "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
       "id": 3,

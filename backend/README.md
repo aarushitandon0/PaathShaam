@@ -248,6 +248,19 @@ The words to practise are the wrong and skipped words, most often missed first.
 child opens tonight's page with every word green, red, grey or struck through,
 exactly as the scoring engine marked it.
 
+Each row also carries what the call itself did about the hard words, which is
+three lists and only one of them asks anything of her:
+
+| On the row | What it means |
+|---|---|
+| **practised on the call** | the words last night's call said and had the child repeat, at most `max_practice_on_call` of them |
+| **improved after practice** | practised on an earlier evening, and read correctly on a reading since |
+| **help hasn't worked yet** | practised on at least `practice_alert_evenings` separate evenings and still being read wrong, named exactly |
+
+`followup.py` holds all three, and the alert rule is pure and unit tested. An
+**unsure** reading never puts a word in the third list: the same rule that keeps
+a child from being marked wrong keeps them off the alert list.
+
 ### 5. Demo mode
 
 ```
@@ -489,16 +502,30 @@ are there to check them by hand.
 ## How a reading is scored
 
 ```
-call -> stereo recording -> caller's channel only -> 8 kHz mono
+call -> stereo recording -> caller's channel only, cut where the agent
+                            speaks again after the reading   <- practice.py
+     -> 8 kHz mono
      -> Saaras verbatim + word timestamps + keyterms
         (one batch job over 30s, else one synchronous request)
      -> one script -> align against the page -> status per word
-     -> words correct per minute -> needs help -> delete the audio
+     -> words correct per minute -> needs help
+     -> judge the words practised on earlier evenings  <- followup.py
+     -> store what this call practised                <- followup.py
+     -> delete the audio
 ```
+
+The cut is the one new stage. A recording now holds the reading **and** the
+practice at the end of the call, and only the reading may be scored; the join is
+found on the agent's own channel, where the reading is a longer silence than
+anything else on the call. See METHODOLOGY.md, "Cutting the reading off the
+practice". A recording with no such silence - a mono one, or a call with no
+reading in it - is scored whole with a note saying so.
 
 | Module | Job |
 |---|---|
 | `audio.py` | caller-channel split, 8 kHz mono conversion, silence detection, chunking, per-word clarity |
+| `practice.py` | where the reading ends and the practice begins, and reading the agent's `practised_words` back off a webhook |
+| `followup.py` | whether a practised word came right on a later reading, and the teacher's alert rule |
 | `transcribe.py` | synchronous Saaras calls, keyterm selection, merging chunks onto one timeline |
 | `transcribe_batch.py` | the Saaras Batch API: one job for a whole reading, the default over 30s |
 | `normalize.py` | script detection, transliteration, case and punctuation folding |

@@ -193,6 +193,10 @@ def test_the_agent_hears_the_child_the_teacher_and_the_page(db, class_id, run_id
         "school_name": "Zilla Parishad School",
         "page": "32",
         "passage_id": f"run-{run.id}",
+        # Tonight's page itself, so the agent can practise the hard words with
+        # the child after the reading.  It is the run's own passage text, which
+        # is the very same text the scoring aligns the reading against.
+        "passage_text": run.passage_text,
     }
     # The family's phone number is never an agent variable: it would end up in
     # the agent's own transcript.

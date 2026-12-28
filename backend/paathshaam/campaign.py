@@ -184,6 +184,11 @@ class CampaignOutcome:
     failure_reason: str | None = None
     retry_attempt: int = 0
     metadata: dict[str, Any] | None = None
+    #: The agent's output variables, filled in by the model after the call.  A
+    #: campaign payload carries them as ``output_agent_variables`` *and*
+    #: ``final_agent_variables`` (agent/README.md); both are merged into this
+    #: one dict, so a caller does not have to know which spelling arrived.
+    final_agent_variables: dict[str, Any] | None = None
 
     @property
     def connected(self) -> bool:
@@ -261,6 +266,12 @@ def parse_campaign_webhook_payload(payload: dict[str, Any]) -> CampaignOutcome:
     retry_attempt = payload.get("retry_attempt") or 0
     metadata = payload.get("metadata")
 
+    variables: dict[str, Any] = {}
+    for key in ("output_agent_variables", "final_agent_variables"):
+        value = payload.get(key)
+        if isinstance(value, dict):
+            variables.update(value)
+
     return CampaignOutcome(
         attempt_id=attempt_id,
         campaign_id=(payload.get("campaign_id") or None),
@@ -274,6 +285,7 @@ def parse_campaign_webhook_payload(payload: dict[str, Any]) -> CampaignOutcome:
         failure_reason=(payload.get("failure_reason") or None),
         retry_attempt=int(retry_attempt),
         metadata=metadata if isinstance(metadata, dict) else None,
+        final_agent_variables=variables or None,
     )
 
 

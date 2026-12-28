@@ -755,6 +755,82 @@ details[open] > summary .open-hint { visibility: hidden; }
   color: var(--pen);
 }
 
+/* ------------------------------------------------------------------- */
+/* What the call itself did about the hard words                          */
+/* ------------------------------------------------------------------- */
+
+/* Three lists, and they are deliberately not the same colour as each other:
+   what the call practised is neutral (nothing for her to do), what improved is
+   the green of a correct word, and an alert is the red pen - the one line on
+   this page that asks her for something. */
+
+.practice-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 100%;
+  margin: 8px 0 0;
+}
+
+.practice-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 8px;
+}
+
+.practice-line > .label {
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.practice-line ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-line li {
+  font-family: var(--font-read);
+  font-size: 1.05rem;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--card-sunk);
+  color: var(--ink-soft);
+}
+
+.practice-line[data-kind="improved"] li {
+  background: var(--correct-soft);
+  color: var(--correct);
+}
+
+/* The alert badge: the exact word, in the red pen, with the reason beside it
+   so she is never shown a red word without being told what it means. */
+.practice-line[data-kind="alert"] > .label {
+  color: var(--pen);
+  font-weight: 600;
+}
+
+.practice-line[data-kind="alert"] li {
+  background: var(--pen-soft);
+  color: var(--pen);
+  font-weight: 600;
+}
+
+.practice-line .why {
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+  flex: 1 1 100%;
+}
+
+/* In the notebook the three lists sit on the ruled lines like everything else. */
+.notebook .practice-line { line-height: var(--rule-height); }
+
 .detail {
   padding: 4px 18px 20px;
   border-top: 1px solid var(--line);

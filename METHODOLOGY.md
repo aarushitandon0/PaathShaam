@@ -20,6 +20,48 @@ The scoring is the technical heart of Paathshaam. It has to be fair to the child
   fit inside one request use the synchronous endpoint; splitting at silences is
   kept as a fallback for when the batch job fails or is turned off.
 
+### Cutting the reading off the practice
+
+A reading call no longer ends when the child says "हो गया". The agent praises
+them, practises up to three of the words they found hard - it says each word,
+the child repeats it, the agent praises them again - and only then says goodbye.
+So one recording now holds two different things, in this order:
+
+    [greeting] [the child reads the page] [praise] [practice] [goodbye]
+
+Only the first of those is a reading, and **only the first is scored**. If the
+practice were left on the end, every practised word would reach Saaras twice,
+the second time right after the agent had read it out loud, and the child would
+be marked on words the app had just said to them. That is the one thing the
+scoring must never do.
+
+The cut is found on the **agent's own channel**, which the stereo recording
+already gives us. The agent is told to stay silent for the whole reading, and a
+textbook page takes well over a minute, so on that channel the reading is a
+longer silence than anything else on the call. So:
+
+1. the stretches where the agent is speaking are found on its channel, the same
+   way silences are found anywhere else in Paathshaam - above this channel's own
+   noise floor, not above absolute zero, because a phone line is never silent.
+   A run shorter than `practice_min_agent_speech_seconds` (0.4 s) is a click or
+   a word of the child's bleeding across the channels, not a turn;
+2. the longest gap between two of those turns that is at least
+   `practice_min_reading_gap_seconds` (20 s) long is taken to be the reading;
+3. the cut is where the agent **next starts speaking**, which is the praise.
+
+The child's channel is then kept up to that point and goes into the engine
+exactly as before: the same alignment, the same "unsure" rule, the same words
+correct per minute, measured over the reading and nothing else.
+
+Two cases produce no cut, and in both the whole recording is scored rather than
+anything being thrown away, with a line on the teacher's report saying so: a
+**mono recording**, which has no agent channel to read, and a call the agent
+**never went quiet on** for twenty seconds, which is a call with no reading in
+it - the child was out, or the parent talked it through.
+
+The words the call practised are stored separately, next to the scores, and are
+never scored as reading.
+
 ## 2. Writing down exactly what the child said
 
 - The reading goes to Saaras in **verbatim mode**, so the transcript keeps the
@@ -122,8 +164,70 @@ ever protects the child, and never takes a correct word away.
   share is 20%. Both values can be changed per run or per state.
 - Children who were not reached, or who said they did not have the book, appear separately with that reason instead of a score.
 
-## 7. Honest limits
+## 7. Did the practice work, and when the teacher is told
+
+The point of practising on the call is that most hard words should never reach
+the teacher at all: the call says them, the child repeats them, and by the next
+evening or the one after the child reads them. She is told only about the words
+where that did not happen.
+
+- **A practised word is judged by the next reading that contains it.** Not by
+  the same call - the practice happens *after* the page has been read, so
+  tonight's practice is about tomorrow's reading - and not by a page the word is
+  not printed on, which says nothing either way and leaves the word waiting.
+  "Next" is the run's own call time, not the order the rows happened to be
+  written in, so an evening scored late is still the evening it was.
+- Each judged word is recorded as **correct**, **wrong** or **unsure**, from the
+  status the scoring engine gave it. A word left out of a later reading counts
+  as wrong: a child who skips a word they were practised on has not learnt it.
+  A word printed twice on a page and read right once counts as read.
+- **Unsure never counts as still wrong.** This is the same rule the per-word
+  scoring follows, carried into the alert. An unsure reading is not evidence, so
+  it can never on its own put a word in front of the teacher, and it never
+  undoes a word she has seen the child read correctly. What it does not do is
+  wipe out an earlier *wrong* reading: a word practised twice, read wrong the
+  one time the app could judge it and unclear since, still reaches her, because
+  the help has had its chances and nothing has yet shown it working. The cost of
+  being wrong there is her glancing at a word the child may already have learnt,
+  not a child marked wrong on a bad line.
+- **The teacher is alerted only when the help has had its chances.** A word has
+  to have been practised on at least `practice_alert_evenings` separate evenings
+  - **2** by default, changeable in `config.py` or with
+  `PAATHSHAAM_PRACTICE_ALERT_EVENINGS` - *and* still be wrong on the latest
+  reading that judged it. Two practices of the same word on one evening count as
+  one evening, because an evening is a reading.
+- Below that threshold she is not interrupted at all. That is what makes this a
+  second teacher rather than one more thing on her list: the morning page asks
+  something of her only once the call has tried twice and failed.
+
+The morning list therefore shows, per child: the words **practised on the call**
+last night, the words that **improved after practice**, and an **alert naming
+the exact word** when the help has not worked yet.
+
+## 8. Honest limits
 
 - The app cannot verify that the child, and not a sibling or parent, is reading, so the list is a daily practice check, not an exam.
 - Accuracy on children's voices over a phone line is the biggest risk and is measured first, on real recordings, before anything else is built. The measured accuracy is reported honestly in the submission.
-- Recordings are deleted after scoring, and only scores and word results are kept.
+- Recordings are deleted after scoring, and only scores and word results are
+  kept. The words the call practised are kept too: they are printed words off
+  the page, not anything the child said.
+- **The agent's live choice of words is rougher than the scoring.** On the call
+  the agent compares what it heard against `passage_text` itself, mid-call, with
+  no transcript, no transliteration and no alignment behind it, so it is less
+  precise than the after-call scoring and it may practise a word the child read
+  perfectly well. That is harmless by construction: the agent never says a word
+  was wrong, so an extra word is one more word read together and praised, and
+  the teacher's list is built from the scoring engine's verdicts, never from the
+  agent's guess. Nothing the agent chooses can mark a child wrong.
+- **The practice is unproven until a real call.** The prompt, the two new
+  variables and the cut between the reading and the practice have all been built
+  and unit tested, and none of them has been through a telephone. Whether the
+  agent really stays silent through the reading and then practises exactly three
+  words, whether `practised_words` comes back as a list or a string, and whether
+  a whole page fits in an agent variable at all, can only be settled on the first
+  real call. `agent/reading_agent.yaml` says the same.
+- **The reading/practice cut has been tested on built audio, not on a real
+  recording.** Its rule is unit tested against hand-made agent channels; the
+  twenty-second threshold is a judgement about how long a child takes over a page
+  and how long a pause in a conversation lasts, and the first real recording is
+  what will confirm it.

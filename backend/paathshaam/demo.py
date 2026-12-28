@@ -34,9 +34,13 @@ from pathlib import Path
 from typing import Any
 
 from .config import REPO_ROOT, ScoringConfig, load_env
+from .followup import record_practice_outcomes, record_practised_words
 from .models import ReadingReport, WordResult, WordStatus
 from .normalize import normalize_word, split_words
+from .practice import words_worth_practising
 from .store import (
+    PRACTICE_SOURCE_SIMULATED,
+    PRACTICE_SOURCE_SYNTHETIC,
     Child,
     Run,
     SchoolClass,
@@ -126,6 +130,37 @@ def reader_for(child_name: str) -> SimulatedReader:
     return SIMULATED_READERS.get(child_name.strip().lower(), DEFAULT_READER)
 
 
+def practise_after_demo_reading(
+    connection: sqlite3.Connection,
+    reading_id: int,
+    report: ReadingReport,
+    config: ScoringConfig,
+    *,
+    source: str = PRACTICE_SOURCE_SIMULATED,
+) -> list[str]:
+    """Stand in for the practice at the end of a demo call.
+
+    On a real call the agent chooses the words itself, live, from
+    ``passage_text``, and posts them back as the ``practised_words`` output
+    variable.  There is no agent in demo mode, so the words are taken from the
+    reading that has just been scored - the wrong and skipped ones, never the
+    unsure ones, capped at ``max_practice_on_call`` - which is the closest a
+    demo can honestly get.  Every row is stored as ``simulated`` (or
+    ``synthetic``) and is never shown as something an agent said.
+
+    The earlier evenings' practised words are judged against this reading first,
+    exactly as they are after a real call.
+    """
+    notes = record_practice_outcomes(connection, reading_id, report)
+    words = words_worth_practising(report, config)
+    if words:
+        record_practised_words(connection, reading_id, words, source=source)
+        notes.append(
+            "the call practised " + ", ".join(f"“{w}”" for w in words)
+        )
+    return notes
+
+
 def _misheard(word: str, rng: random.Random) -> str:
     """A plausible mishearing: one letter changed, the way a phone line does it."""
     if len(word) < 2:
@@ -166,11 +201,20 @@ def simulate_reading(
     child_name: str,
     language_code: str,
     config: ScoringConfig,
+    *,
+    variation: str = "",
 ) -> ReadingReport:
     """Make up one child's reading of this page, the same way every time.
 
     Seeded on the child's name and the page, so a demo recorded twice shows the
     same numbers and the teacher's list does not shuffle between takes.
+
+    ``variation`` is added to the seed when the same child reads the same page
+    on more than one evening, which is what the demo's earlier evenings are:
+    without it every evening would come out word for word identical and no word
+    could ever be shown improving.  Tonight's reading is built with no variation
+    at all, so the figures on the demo's morning list are the ones they have
+    always been.
     """
     words = split_words(passage_text)
     if not words:
@@ -178,6 +222,8 @@ def simulate_reading(
 
     reader = reader_for(child_name)
     seed = f"{child_name.lower()}|{len(words)}|{passage_text[:40]}"
+    if variation:
+        seed = f"{seed}|{variation}"
     # Two streams, not one: if the mishearings drew from the same generator as
     # the statuses, spelling a wrong word would shift every later word's roll,
     # and one child's page could come out with no unsure words at all.
@@ -302,6 +348,10 @@ class DemoScheduler:
     #: Demo mode rings nothing and waits for nothing, so a planned time that has
     #: already passed does not stop it.
     dials_at_the_planned_time: bool = False
+    #: Set when this run is one of the demo's *earlier* evenings, so the same
+    #: child reading the same page does not read it identically every night.
+    #: Empty for tonight, which keeps tonight's numbers exactly as they were.
+    variation: str = ""
     notes: list[str] = field(default_factory=list)
 
     def schedule(
@@ -365,7 +415,11 @@ class DemoScheduler:
             return f"{child.name}: demo - {reader.not_reached}"
 
         report = simulate_reading(
-            run.passage_text, child.name, run.language_code, self.config
+            run.passage_text,
+            child.name,
+            run.language_code,
+            self.config,
+            variation=self.variation,
         )
         save_score(
             connection,
@@ -374,7 +428,11 @@ class DemoScheduler:
             call_status="connected",
             source=SOURCE_SIMULATED,
         )
-        return f"{child.name}: simulated at {report.wcpm:.0f} wcpm"
+        practised = practise_after_demo_reading(
+            connection, reading_id, report, self.config
+        )
+        said = f"{child.name}: simulated at {report.wcpm:.0f} wcpm"
+        return "; ".join([said, *practised]) if practised else said
 
     def _synthetic_reading(
         self, connection: sqlite3.Connection, child: Child, reading_id: int
@@ -422,6 +480,17 @@ class DemoScheduler:
             call_status="connected",
             source=SOURCE_SYNTHETIC,
         )
+        # The synthetic reading is audio, not an agent, so there is no
+        # practised_words variable to read: the words are taken from what the
+        # engine marked, and stored as "synthetic" so nothing claims an agent
+        # said them.
+        practise_after_demo_reading(
+            connection,
+            reading_id,
+            report,
+            self.config,
+            source=PRACTICE_SOURCE_SYNTHETIC,
+        )
         wcpm = "no timing" if report.wcpm is None else f"{report.wcpm:.0f} wcpm"
         return f"{child.name}: {SYNTHETIC_LABEL}, {wcpm}"
 
@@ -459,6 +528,9 @@ class DemoScheduler:
                 report,
                 call_status="connected",
                 source=SOURCE_RECORDING,
+            )
+            practise_after_demo_reading(
+                connection, reading_id, report, self.config
             )
             wcpm = "no timing" if report.wcpm is None else f"{report.wcpm:.0f} wcpm"
             return f"{child.name}: scored from {recording.name}, {wcpm}"

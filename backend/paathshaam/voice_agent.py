@@ -61,12 +61,27 @@ CALL_STATUSES = (CONNECTED, "no_answer", "busy", "failed")
 
 #: The agent variables one reading call fills in. These are the names the agent
 #: config in /agent must declare; the prompt refers to them by the same names.
+#:
+#: ``passage_text`` is tonight's page itself, and it is the same text the
+#: scoring uses, read off the run.  The agent needs it to practise the words the
+#: child found hard at the end of the call: it is the only thing on the call
+#: that says what the child was *supposed* to say.
 READING_VARIABLES = (
     "child_name",
     "teacher_name",
     "school_name",
     "page",
     "passage_id",
+    "passage_text",
+)
+
+#: The output variables the reading agent fills in after the call.  The first
+#: two are enums; ``practised_words`` is the list of words the call practised,
+#: and :func:`paathshaam.practice.practised_words_from_variables` reads it.
+READING_OUTPUT_VARIABLES = (
+    "handed_to_child",
+    "not_read_reason",
+    "practised_words",
 )
 
 

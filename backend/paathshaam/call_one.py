@@ -99,12 +99,18 @@ def build_agent_variables(
     school_name: str,
     page: str | None,
     passage_id: str,
+    passage_text: str = "",
 ) -> dict[str, str]:
     """The per-call detail the agent's prompt reads out.
 
     `page` is left out when it is not given, so the agent falls back to the
     default value declared on its own `page` variable rather than reading out an
     empty string.
+
+    `passage_text` is tonight's page itself, which the agent needs to practise
+    the hard words with the child after the reading.  It is left out when it is
+    empty, for the same reason: an agent handed an empty page has nothing to
+    compare and its own default says so.
     """
     variables = {
         "child_name": child_name,
@@ -114,6 +120,8 @@ def build_agent_variables(
     }
     if page:
         variables["page"] = page
+    if passage_text:
+        variables["passage_text"] = passage_text
     return variables
 
 
@@ -302,6 +310,9 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - one linear scrip
     if not passage.exists():
         print(f"error: no such passage file: {passage}", file=sys.stderr)
         return 1
+    # The same text the scoring aligns against is what the agent is handed, so
+    # the words it practises at the end of the call can only come off this page.
+    passage_text = passage.read_text(encoding="utf-8")
     offline = bool(args.recording)
     if not offline and not args.interaction_id and not (args.phone and args.child):
         print(
@@ -379,6 +390,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - one linear scrip
                 school_name=args.school,
                 page=args.page,
                 passage_id=passage.stem,
+                passage_text=passage_text,
             )
             print(f"Calling {args.phone} for {args.child}...")
             attempt_id = place_reading_call(

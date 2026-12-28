@@ -23,7 +23,7 @@ uvicorn paathshaam.api:app --reload --port 8000
 | `/app` | `app.html` | **Say tonight's page.** She types or speaks one sentence. Each class on the register links to its own list, and the last few evenings are listed underneath. |
 | | `class.html?class=1` | **The class list.** Photograph the register page and check the rows Document AI read off it, fixing one by saying "roll 12, number 98765 43210"; then who may be called and who has not answered a consent call, with **Ask for consent** for one child or for everyone still to answer. |
 | | `approve.html?run=1` | **Check and approve.** The page, the time, and exactly who will be called. Nothing is called until she presses the button here. Approving after the planned time asks her to start now or pick a new time. |
-| | `report.html?run=1` | **This morning.** One row per child, the ones who need help at the top. Tapping a child opens their own notebook page with every word marked. |
+| | `report.html?run=1` | **This morning.** One row per child, the ones who need help at the top, each with what the call practised with them last night, what has improved since, and an alert naming any word the help has not worked on. Tapping a child opens their own notebook page with every word marked. |
 | | `app.css` | The whole look of the teacher's screens. |
 | | `app.js` | Fetching, the shared bits of rendering, the red pen circle, and the two-press microphone helper. |
 | | `vendor/` | The landing page's libraries and typefaces, kept here rather than fetched from a CDN. |
@@ -64,6 +64,24 @@ should keep their meanings whatever else changes:
 | `.w.wrong` | red, and circled in the notebook | they said a different word, and the app is confident about it |
 | `.w.skipped` | grey, struck through | they left it out |
 | `.w.unsure` | grey, dotted rule under | the app would not judge it — **never** a mistake, so never red |
+
+### The three practice lines
+
+Under each child's row, and again inside their notebook page, are the three
+lists of what the evening call itself did about the hard words. They are built
+by `practiceLine()` and `practiceLines()` in `report.html`, and the three are
+deliberately not the same colour as each other, because they ask different
+things of the teacher:
+
+| Class | Mark | Meaning |
+|---|---|---|
+| `.practice-line[data-kind="practised"]` | neutral pills on sunken paper | the call said these words and the child repeated each one. Nothing to do. |
+| `.practice-line[data-kind="improved"]` | the correct green | practised on an earlier evening, read correctly since. Nothing to do. |
+| `.practice-line[data-kind="alert"]` | the red pen, bold | practised on two separate evenings and still read wrong. **The one line on the page that asks her for something.** |
+
+Every line carries a `.why` sentence under it in plain words, so a red word is
+never shown without saying what it means. An **unsure** word is never in the
+alert line: the same rule as the colours above.
 
 ### The notebook
 

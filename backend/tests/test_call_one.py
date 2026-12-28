@@ -55,6 +55,7 @@ def test_the_variable_names_match_the_agent_config():
         school_name="C",
         page="1",
         passage_id="D",
+        passage_text="E",
     )
 
     assert set(variables) == set(READING_VARIABLES)

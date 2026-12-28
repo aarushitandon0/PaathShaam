@@ -186,6 +186,27 @@ class ScoringConfig:
     #: When the evening calls go out if the teacher does not say a time.
     default_call_time: str = "19:00"
 
+    # ---- The practice at the end of the call, and the teacher's alert -------
+    #: How many of tonight's hard words the agent practises with the child
+    #: before saying goodbye.  Three is the whole budget: one repeat each, on a
+    #: call that already has a page read into it, is about as much as a tired
+    #: child at eight in the evening will take.
+    max_practice_on_call: int = 3
+    #: How many separate evenings a word must have been practised on before the
+    #: teacher is alerted about it.  The point of the alert is "the call tried
+    #: and it did not work", so one evening is too soon: a child who read a word
+    #: wrong once and right the next night needed the practice, not the teacher.
+    practice_alert_evenings: int = 2
+    #: The shortest silence on the *agent's* channel that is taken to be the
+    #: child reading the page.  A textbook page takes well over a minute and the
+    #: agent is told to stay silent through all of it, so a gap this long can
+    #: only be the reading itself, never a pause in the conversation.
+    practice_min_reading_gap_seconds: float = 20.0
+    #: The shortest stretch of agent audio counted as the agent speaking.
+    #: Shorter than this is a click on the line or a word of the child's
+    #: bleeding across the channels, not a turn.
+    practice_min_agent_speech_seconds: float = 0.4
+
     @classmethod
     def from_env(cls) -> "ScoringConfig":
         """Build a config, letting ``PAATHSHAAM_*`` environment variables override."""
@@ -256,6 +277,22 @@ class ScoringConfig:
                 "PAATHSHAAM_DEFAULT_CALL_TIME", cls.default_call_time
             ).strip()
             or cls.default_call_time,
+            max_practice_on_call=int(
+                _env_float("PAATHSHAAM_MAX_PRACTICE_ON_CALL", cls.max_practice_on_call)
+            ),
+            practice_alert_evenings=int(
+                _env_float(
+                    "PAATHSHAAM_PRACTICE_ALERT_EVENINGS", cls.practice_alert_evenings
+                )
+            ),
+            practice_min_reading_gap_seconds=_env_float(
+                "PAATHSHAAM_PRACTICE_MIN_READING_GAP_SECONDS",
+                cls.practice_min_reading_gap_seconds,
+            ),
+            practice_min_agent_speech_seconds=_env_float(
+                "PAATHSHAAM_PRACTICE_MIN_AGENT_SPEECH_SECONDS",
+                cls.practice_min_agent_speech_seconds,
+            ),
         )
 
     def __post_init__(self) -> None:
@@ -293,6 +330,17 @@ class ScoringConfig:
             raise ValueError("register_min_confidence must be between 0 and 1")
         if self.chat_max_tokens <= 0:
             raise ValueError("chat_max_tokens must be greater than 0")
+        if self.max_practice_on_call < 0:
+            raise ValueError("max_practice_on_call cannot be negative")
+        if self.practice_alert_evenings < 1:
+            raise ValueError(
+                "practice_alert_evenings must be at least 1: a word that has "
+                "never been practised cannot have failed to improve"
+            )
+        if self.practice_min_reading_gap_seconds <= 0:
+            raise ValueError("practice_min_reading_gap_seconds must be above 0")
+        if self.practice_min_agent_speech_seconds <= 0:
+            raise ValueError("practice_min_agent_speech_seconds must be above 0")
         if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", self.default_call_time):
             raise ValueError(
                 f"default_call_time must be a 24-hour HH:MM time, got "

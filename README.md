@@ -2,7 +2,7 @@
 
 # पाठशाम · Paathshaam
 
-**A phone call that hears every child in a class read their textbook page aloud each evening, and shows the teacher the next morning who needs help and on which words.**
+**A phone call that hears every child in a class read their textbook page aloud each evening, reads the words they found hard back with them before it hangs up, and tells the teacher the next morning only about the children that did not help.**
 
 Built for the Sarvam AI Year-End Hackathon 2026, in the *Read More Books* track.
 
@@ -14,7 +14,9 @@ Built for the Sarvam AI Year-End Hackathon 2026, in the *Read More Books* track.
 
 </div>
 
-In a government school class of 38 children, most children get to read aloud to their teacher only a few times a year. Paathshaam changes that by calling every child's home at a time the teacher picks, so each child reads that day's textbook page aloud on an ordinary phone call, and the next morning the teacher sees which children need help and the exact words each of them got stuck on.
+In a government school class of 38 children, most children get to read aloud to their teacher only a few times a year. Paathshaam changes that by calling every child's home at a time the teacher picks, so each child reads that day's textbook page aloud on an ordinary phone call.
+
+The call does not stop at listening. When the child has finished, the voice praises them by name and then practises up to three of the words they found hard — it says each word slowly, the child repeats it once, and it praises them whatever they say — before saying goodnight. Most hard words are worked on the evening they appear, by the call itself. The teacher's morning page shows what the call practised with each child and which of those words they have since read correctly, and it raises an alert naming the exact word only when the call has practised it on two separate evenings and the child is still not reading it. That is the whole shape of the thing: the call does the part that does not need her, and she is interrupted where it did not work.
 
 ---
 
@@ -75,9 +77,28 @@ About 85.5% of Indian households own at least one smartphone (NSO, May 2025), bu
 
 **2. Every child gets a call and reads.** At the time she chose, a Sarvam Voice Agents campaign calls each family that has agreed. A Bulbul voice greets the parent in their own language, asks them to hand the phone to the child, and then stays quiet while the child reads the page aloud. Sarvam handles the dialling rate and retries busy or unanswered lines.
 
-**3. The teacher gets a short list in the morning.** The child's side of each recording goes to Saaras in verbatim mode with word timestamps, so it captures what the child actually said rather than a corrected version. Every word is lined up against the printed page and marked correct, wrong, skipped or unsure, and the app works out words correct per minute against NIPUN Bharat's Class 3 goal of about 60 words a minute. The recording is deleted as soon as it is scored.
+**3. The call helps with the words the child found hard.** The agent is given tonight's page itself, as an input variable, so on the call it knows what the child was supposed to say. When the child says they are done, it praises them by name and then says, in the language of the call, *"come, let us read these words together"* — in Hindi, *"चलो, ये शब्द साथ में पढ़ते हैं"* — and practises at most three of the words they stumbled over, skipped or said differently. It says each word slowly and clearly, the child repeats it once, and it praises them whatever they say. It never says a word was wrong, never gives a score, and never corrects a child while they are still reading: the long silence the child reads into is exactly as it was. The words it practised come back after the call as an output variable.
+
+**4. The teacher gets a short list in the morning.** Each recording now holds the reading and then the practice, so it is cut in two first: the agent's own channel is read to find where it starts speaking again after the reading, and only what comes before that point is scored. That part goes to Saaras in verbatim mode with word timestamps, so it captures what the child actually said rather than a corrected version. Every word is lined up against the printed page and marked correct, wrong, skipped or unsure, and the app works out words correct per minute against NIPUN Bharat's Class 3 goal of about 60 words a minute. The recording is deleted as soon as it is scored.
+
+**5. And the teacher is told only when the help has not worked.** Every practised word is checked on the child's next reading of a page it appears on, and recorded as correct, still wrong, or unsure — and unsure never counts as still wrong. Her morning page shows, per child, the words practised last night, the words that have improved since, and an alert naming the exact word when the call has practised it on at least two separate evenings and the child is still reading it wrong. The number of evenings is `practice_alert_evenings` in [`config.py`](backend/paathshaam/config.py).
 
 **Setting up a class takes two steps, done once.** The teacher photographs her class register, and Document AI reads each child's name and parent's number, which she can correct by speaking (*"roll 12, number 98765 43210"*). Then each family gets one short consent call in their language, and only a parent's clear spoken yes ever puts a child on a call list.
+
+### What the call does about the hard words
+
+Three things reach the teacher per child, and only one of them asks anything of
+her:
+
+| On her morning page | What it means | What she does |
+|---|---|---|
+| **practised on the call** | The call said these words, the child repeated each one, and the call praised them. At most three a night, one repeat each. | Nothing. |
+| **improved after practice** | Practised on an earlier evening, and read correctly on a later reading. | Nothing — this is the part that never became her problem. |
+| **help hasn't worked yet** | Practised on at least two separate evenings, and still being read wrong. Named exactly. | Sit with this child on this word. |
+
+A word the app would not judge is never in the third row. The same "unsure"
+rule that keeps a child from being marked wrong keeps them off the alert list:
+an unclear reading is not evidence that the practice failed.
 
 ### The rule the scoring is built around
 
@@ -101,6 +122,7 @@ Paathshaam is built on six Sarvam products, and each one does a job that the app
 | **Voice Agents** (campaigns and cohorts) | Calls a whole class in one evening, with Sarvam managing the dialling rate and retries | [`campaign.py`](backend/paathshaam/campaign.py), [`calls.py`](backend/paathshaam/calls.py) |
 | **Voice Agents** (consent calls) | Makes one short call per family, where only an explicit spoken yes adds a child to the list | [`consent_call.py`](backend/paathshaam/consent_call.py), [`consent.py`](backend/paathshaam/consent.py) |
 | **Voice Agents** (call recordings) | Fetches the stereo recording with the caller on a separate channel, so only the child's side is scored | [`voice_agent.py`](backend/paathshaam/voice_agent.py), [`audio.py`](backend/paathshaam/audio.py) |
+| **Voice Agents** (agent variables) | Hands the agent tonight's printed page so it can practise the hard words on the call, and reads back the words it practised | [`practice.py`](backend/paathshaam/practice.py), [`calls.py`](backend/paathshaam/calls.py), [`agent/reading_agent.yaml`](agent/reading_agent.yaml) |
 | **Saaras** (batch, verbatim, word timestamps) | Writes down the child's reading exactly as spoken, with a time on every word | [`transcribe_batch.py`](backend/paathshaam/transcribe_batch.py), [`transcribe.py`](backend/paathshaam/transcribe.py) |
 | **Saaras** (synchronous) | Hears the teacher's own sentence and her spoken corrections to the register | [`understand.py`](backend/paathshaam/understand.py), [`register_fix.py`](backend/paathshaam/register_fix.py) |
 | **Bulbul V4** | Gives every call a friendly voice in the family's language (set on the agent in the dashboard) | [`agent/reading_agent.yaml`](agent/reading_agent.yaml), [`agent/consent_agent.yaml`](agent/consent_agent.yaml) |
@@ -181,14 +203,18 @@ sequenceDiagram
     A->>V: one campaign, only children whose parents said yes
     V->>P: rings at the time she picked, greets in their language
     P-->>V: the child reads the page aloud
-    V-->>A: webhook, this call is finished
+    V->>P: well done, Aarav. Now let us read these words together
+    P-->>V: the child repeats each of up to three words
+    V-->>A: webhook, this call is finished, and the words it practised
     A->>V: fetch the recording, keep the child's channel
+    A->>A: cut it where the agent speaks again: score the reading, not the practice
     A->>R: verbatim, word timestamps, the page's keyterms
     R-->>A: what the child actually said, word by word
     A->>A: align, mark each word, work out words correct per minute
+    A->>A: did the words practised on earlier evenings come right?
     A->>A: delete every copy of the recording
     S->>A: next morning, opens one page
-    A-->>S: 6 children need help, and the words each one got wrong
+    A-->>S: what the call practised, what improved, and one word it did not fix
 ```
 
 ### How one reading is scored
@@ -444,16 +470,20 @@ This section describes the project honestly as of this commit.
 
 ### Built and running against the live Sarvam APIs
 
-- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, covered by 592 unit tests that need no key.
+- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, all of it covered by unit tests that need no key (649 across the whole suite).
 - **Tonight's page:** Sarvam 105B reading the teacher's sentence, Document AI Parse on the real NCERT PDF, and cleanup that removes headers, page furniture and exercises from the page.
 - **The register photo:** Document AI Extract with its per-field confidence, checks on each row, spoken corrections, and a save that creates every child with no consent.
 - **Placing calls:** instant outbound calls and campaigns are both built against the live APIs, along with downloading and scoring each recording when the webhook arrives.
+- **Following up the practice:** cutting the reading off the practice, recording what each call practised, judging each practised word against the child's next reading of a page it appears on, and the alert rule itself — all built, and all unit tested on hand-made data with no key. What has *not* been through a telephone is the agent's half of it; see the row below.
 
 ### Simulated or not yet proven
 
 | What | Why |
 |---|---|
 | **A family's phone ringing in the demo** | A Sarvam phone number needs KYC approval, which is not instant. Demo mode runs the whole flow without one, but it cannot show a real phone ringing. |
+| **The practice on the call itself** | The prompt, the `passage_text` input variable and the `practised_words` output variable are written and committed in [`agent/reading_agent.yaml`](agent/reading_agent.yaml), and nothing in them has been through a real call. Three things can only be settled by one: whether the agent really stays silent through the whole reading and *then* practises exactly three words, whether a free-text output variable comes back as a list or as one string (the app accepts either), and whether a whole textbook page fits in an agent variable at all — the docs publish no length limit, and also no assurance that there is none. |
+| **The agent's live choice of which words to practise** | On the call the agent compares what it heard against `passage_text` itself, mid-call, with no transcript, no transliteration and no alignment behind it, so it is rougher than the after-call scoring and it may practise a word the child read perfectly well. This is harmless by construction rather than by luck: the agent never says a word was wrong, so an extra word is one more word read together and praised, and the teacher's list is built from the scoring engine's verdicts and never from the agent's guess. Nothing the agent chooses can mark a child wrong. |
+| **The reading/practice cut on a real recording** | The rule is unit tested against hand-made agent channels, and the twenty-second threshold is a judgement about how long a child takes over a page against how long a pause in a conversation lasts. The first real stereo recording is what will confirm it. A recording it cannot read — a mono one, or a call the agent never went quiet on — is scored whole with a note saying so, rather than having anything thrown away. |
 | **Accuracy on real children's voices** | The engine is tested on hand-made transcripts and on a [planted-mistake reading in a Bulbul voice](#testing-on-a-planted-mistake-reading), where it caught 3 of 4 planted mistakes and showed three faults of its own, all three now fixed, but it has not yet been measured on real Class 3 children reading over an 8 kHz line. This is the project's biggest open question. |
 | **Document AI on a real Devanagari textbook page** | Parse is tested against the block shapes in Sarvam's docs, but how well it reads a printed Rimjhim page still needs checking with a key. |
 | **Extract on a Devanagari register** | The sample register is in Latin letters because the image generator here cannot shape Devanagari, so the Devanagari case still needs a manual test. |
@@ -471,6 +501,7 @@ These came from reading the docs carefully while building, and each one changed 
 6. **Synchronous Saaras takes 30 seconds of audio per request.** A child reading a page takes a minute or more, so readings go to the Batch API, which keeps one continuous timeline of word timestamps.
 7. **Parse has no page-range option** and is billed per page, so the app cuts out the one page the teacher asked for and uploads only that page.
 8. **Saaras accepts at most 50 keyterms**, while a textbook page has more distinct words than that, so `choose_keyterms` uses the 50 slots on the longest and least common words and notes it in the report.
+9. **An output variable's shape is only documented for enums.** `consent`, `handed_to_child` and `not_read_reason` are enums with documented values; `practised_words` is a list of words off tonight's page, which cannot be an enum. The docs do not say whether a free-text output variable arrives as a list or as one string, so [`practice.py`](backend/paathshaam/practice.py) accepts either and ignores anything else rather than guessing.
 
 ---
 
@@ -482,6 +513,7 @@ Paathshaam records children reading, so every rule below is enforced in code and
 - **"Stop" is permanent.** If anyone says stop on any call, every child on that number is removed for good, and coming back requires a new consent call rather than a button.
 - **Recordings are deleted after scoring.** The app downloads the recording, keeps only the child's channel, scores it and deletes every copy, even when scoring fails.
 - **No audio or transcript is ever stored.** The database keeps only the page's words, the result for each word, what was heard in its place and the reading speed. A consent call stores only its decision and one line about how it was made.
+- **The words the call practises are printed words, not the child's.** The practice at the end of each call is stored as the words off tonight's page that the call said, and the status a later reading gave each of them. Nothing the child said in the practice is recorded, and the practice itself is cut off the recording before the reading is scored, so it is never transcribed at all.
 - **The register photo is deleted as soon as it is read**, even if Document AI fails.
 - **Sarvam's own retention should be set to 1 day.** Sarvam keeps its own copy of each recording indefinitely until a data policy is set, and Voice Agents does not support zero retention, so the setup guide sets it to 1 day under Settings, Workspace, Data policy.
 - **Parents' numbers are masked** to their last four digits on every screen except the one where the teacher checks the register against the paper.
@@ -498,7 +530,7 @@ cp .env.example .env            # on Windows: copy .env.example .env
 
 cd backend
 python -m paathshaam.seed       # creates the demo class, Class 3B
-python -m pytest                # 603 tests, no key or network needed
+python -m pytest                # 649 tests, no key or network needed
 uvicorn paathshaam.api:app --reload --port 8000
 ```
 
@@ -556,5 +588,6 @@ Every later push to the default branch redeploys it.
 | [frontend/README.md](frontend/README.md) | The teacher's screens |
 | [textbooks/README.md](textbooks/README.md) | How to add the real NCERT PDFs |
 | [samples/README.md](samples/README.md) | The sample passages and the made-up class register |
+| [video/README.md](video/README.md) | The demo video: the generation prompt, the captions and the look rules |
 
 The NCERT and state-board textbook PDFs are not ours to redistribute, so they are not in this repository. No real child's name, number or voice is in it either, because the sample register, the sample passages and the demo class are all made up.

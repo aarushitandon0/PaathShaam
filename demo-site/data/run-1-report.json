@@ -1,4 +1,20 @@
 {
+  "alerts": [
+    {
+      "child_id": 1,
+      "name": "Aarav",
+      "words": [
+        "के"
+      ]
+    },
+    {
+      "child_id": 3,
+      "name": "Kabir",
+      "words": [
+        "ऊँची"
+      ]
+    }
+  ],
   "class": {
     "class_number": 3,
     "id": 1,
@@ -37,13 +53,17 @@
     "the demo site stands in for Sarvam 105B here, so no key is needed",
     "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page.",
     "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
-    "Aarav: simulated at 38 wcpm",
-    "Diya: simulated at 72 wcpm",
+    "Aarav: simulated at 38 wcpm; practised “गाँव”: read it correctly this time; practised “एक”: read it correctly this time; practised “के”: still did not read it; the call practised “बाग”, “के”, “पेड़”",
+    "Diya: simulated at 72 wcpm; practised “दिन”: read it correctly this time; practised “छोटे”: read it correctly this time; the call practised “एक”",
     "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm"
   ],
+  "practice_alert_evenings": 2,
   "rows": [
     {
       "accuracy": 0.831,
+      "alert_words": [
+        "के"
+      ],
       "child_id": 1,
       "counts": {
         "correct": 54,
@@ -52,9 +72,87 @@
         "unsure": 1,
         "wrong": 9
       },
+      "improved_words": [
+        "बाग",
+        "में",
+        "सुबह-सुबह",
+        "गाँव",
+        "एक"
+      ],
       "name": "Aarav",
       "needs_help_first": true,
       "note": "",
+      "practice_history": [
+        {
+          "evenings": 2,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "बाग"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "में"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "सुबह-सुबह"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "गाँव"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "एक"
+        },
+        {
+          "evenings": 2,
+          "improved": false,
+          "last_judged": "wrong",
+          "outcomes": [
+            "wrong"
+          ],
+          "still_wrong": true,
+          "word": "के"
+        },
+        {
+          "evenings": 1,
+          "improved": false,
+          "last_judged": "",
+          "outcomes": [],
+          "still_wrong": false,
+          "word": "पेड़"
+        }
+      ],
+      "practice_source": "simulated",
       "practice_words": [
         "बाग",
         "के",
@@ -65,7 +163,12 @@
         "उनके",
         "भूल"
       ],
-      "reading_id": 1,
+      "practised_words": [
+        "बाग",
+        "के",
+        "पेड़"
+      ],
+      "reading_id": 7,
       "reasons": [
         "38 words correct per minute, below the target of 60"
       ],
@@ -76,6 +179,7 @@
     },
     {
       "accuracy": 0.984,
+      "alert_words": [],
       "child_id": 2,
       "counts": {
         "correct": 62,
@@ -84,13 +188,84 @@
         "unsure": 3,
         "wrong": 1
       },
+      "improved_words": [
+        "छोटा",
+        "वह",
+        "लगती",
+        "दिन",
+        "छोटे"
+      ],
       "name": "Diya",
       "needs_help_first": false,
       "note": "",
+      "practice_history": [
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "छोटा"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "वह"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "लगती"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "दिन"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "छोटे"
+        },
+        {
+          "evenings": 1,
+          "improved": false,
+          "last_judged": "",
+          "outcomes": [],
+          "still_wrong": false,
+          "word": "एक"
+        }
+      ],
+      "practice_source": "simulated",
       "practice_words": [
         "एक"
       ],
-      "reading_id": 2,
+      "practised_words": [
+        "एक"
+      ],
+      "reading_id": 8,
       "reasons": [],
       "source": "simulated",
       "status": "on track",
@@ -99,6 +274,9 @@
     },
     {
       "accuracy": 0.983,
+      "alert_words": [
+        "ऊँची"
+      ],
       "child_id": 3,
       "counts": {
         "correct": 59,
@@ -107,13 +285,31 @@
         "unsure": 6,
         "wrong": 0
       },
+      "improved_words": [],
       "name": "Kabir",
       "needs_help_first": false,
       "note": "",
+      "practice_history": [
+        {
+          "evenings": 3,
+          "improved": false,
+          "last_judged": "wrong",
+          "outcomes": [
+            "wrong",
+            "wrong"
+          ],
+          "still_wrong": true,
+          "word": "ऊँची"
+        }
+      ],
+      "practice_source": "synthetic",
       "practice_words": [
         "ऊँची"
       ],
-      "reading_id": 3,
+      "practised_words": [
+        "ऊँची"
+      ],
+      "reading_id": 9,
       "reasons": [],
       "source": "synthetic",
       "status": "on track",
@@ -123,13 +319,13 @@
   ],
   "run": {
     "approved": true,
-    "approved_at": "2026-12-28T15:31:28",
+    "approved_at": "2026-12-29T04:25:01",
     "book_id": "",
-    "call_at": "2026-12-28T19:00",
+    "call_at": "2026-12-29T19:00",
     "call_time_label": "7:00 pm",
     "campaign_id": null,
     "class_id": 1,
-    "created_at": "2026-12-28T15:31:28",
+    "created_at": "2026-12-29T04:25:01",
     "demo": true,
     "id": 1,
     "language_code": "hi-IN",
@@ -137,8 +333,8 @@
       "the demo site stands in for Sarvam 105B here, so no key is needed",
       "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page.",
       "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
-      "Aarav: simulated at 38 wcpm",
-      "Diya: simulated at 72 wcpm",
+      "Aarav: simulated at 38 wcpm; practised “गाँव”: read it correctly this time; practised “एक”: read it correctly this time; practised “के”: still did not read it; the call practised “बाग”, “के”, “पेड़”",
+      "Diya: simulated at 72 wcpm; practised “दिन”: read it correctly this time; practised “छोटे”: read it correctly this time; the call practised “एक”",
       "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm"
     ],
     "page": 32,

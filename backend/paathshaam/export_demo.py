@@ -47,7 +47,7 @@ import shutil
 import sqlite3
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -58,6 +58,7 @@ from .report import child_detail, morning_report
 from .seed import seed_demo_class
 from .store import (
     connect,
+    create_run,
     consent_states,
     get_class,
     latest_register_upload,
@@ -239,6 +240,89 @@ def _runs(connection: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+#: The demo's earlier evenings: how many nights before tonight each one was,
+#: and the string that varies its simulated dice.  Two of them, because the
+#: default alert rule needs a word practised on two separate evenings before the
+#: teacher is told about it, and the demo has to be able to show that happening.
+#:
+#: The second string is nothing but a seed salt, and it is this one rather than
+#: a tidier one because these two together give a morning list that shows all
+#: three things at once: a child with words practised last night, words that
+#: improved after practice, and one word the practice has not worked on yet.
+#: Changing either string reshuffles the simulated dice and the demo may then
+#: show only some of the three.
+EARLIER_EVENINGS = (
+    (2, "two-nights-ago"),
+    (1, "night-one"),
+)
+
+#: The label every row the earlier evenings leave behind carries.
+EARLIER_EVENING_LABEL = "synthetic test reading"
+
+
+def earlier_evenings(
+    connection: sqlite3.Connection,
+    config: ScoringConfig,
+    *,
+    class_id: int,
+    plan: Any,
+) -> list[str]:
+    """Read the same page on the two evenings before tonight.
+
+    This is what gives the morning list something to say about the practice:
+    a word the call practises is judged by the *next* reading that has it on the
+    page, so with only tonight there is nothing but "practised" to show.  Both
+    evenings go through :func:`paathshaam.calls.schedule_tonight`, the demo
+    scheduler, the real scoring and the real alert rule; only the simulated dice
+    differ, so the same child does not read the same page identically three
+    nights running.
+
+    Nothing here is a child and nothing here is a call: every reading is a
+    synthetic test reading, labelled as one on the run it belongs to.
+    """
+    from .store import get_run
+
+    run = get_run(connection, plan.run_id)
+    tonight = datetime.fromisoformat(run.call_at)
+    notes: list[str] = []
+
+    for nights_ago, variation in EARLIER_EVENINGS:
+        when = tonight - timedelta(days=nights_ago)
+        earlier_id = create_run(
+            connection,
+            class_id=class_id,
+            page=run.page,
+            passage_text=run.passage_text,
+            call_at=when.isoformat(timespec="minutes"),
+            subject=run.subject,
+            book_id=run.book_id,
+            language_code=run.language_code,
+            passage_source=run.passage_source,
+            demo=True,
+            notes=[
+                f"{EARLIER_EVENING_LABEL}: one of the two evenings before "
+                "tonight, built so the morning list can show whether the "
+                "practice at the end of each call worked. No child read it and "
+                "no call was placed."
+            ],
+        )
+        schedule_tonight(
+            connection,
+            earlier_id,
+            DemoScheduler(
+                config=config,
+                recordings_dir=SAMPLE_READINGS_DIR,
+                variation=variation,
+            ),
+        )
+        notes.append(
+            f"{EARLIER_EVENING_LABEL}: {when.strftime('%d %b')} was read as "
+            "well, so the words the call practised that night could be judged "
+            "on the next one. Nobody read it."
+        )
+    return notes
+
+
 def run_the_flow(
     connection: sqlite3.Connection,
     config: ScoringConfig,
@@ -276,6 +360,19 @@ def run_the_flow(
         config=config,
         demo=True,
         understand=local_understand,
+    )
+
+    # Two evenings before tonight, so the morning list can show the practice
+    # actually working.  A word the call practises tonight cannot be shown
+    # improving tonight - it is judged by the *next* reading that has it on the
+    # page - so without an evening or two behind it there is nothing to show
+    # but "practised".  These two runs go through exactly the same scheduler,
+    # the same scoring and the same alert rule tonight's run does; only the
+    # simulated dice differ, so the same child does not read the same page
+    # identically three nights running.  Every row they leave behind is
+    # labelled a synthetic test reading.
+    notes.extend(
+        earlier_evenings(connection, config, class_id=class_id, plan=plan)
     )
 
     files: dict[str, Any] = {

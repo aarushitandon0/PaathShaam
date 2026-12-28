@@ -74,10 +74,28 @@ Dashboard → **Samvaad** (https://indus.sarvam.ai/samvaad) → new agent. Then 
   editor writes the right form itself.
 - **Prompt**: the `prompt` block, same `@` treatment.
 - **Variables → Input**: `child_name`, `teacher_name`, `school_name`, `page`,
-  `passage_id`, each with the default from the YAML. These are the names
-  `call_one.py` sends in `app_config.agent_variables`, so they must match
-  exactly.
-- **Variables → Output**: `handed_to_child` and `not_read_reason`, as enums.
+  `passage_id`, `passage_text`, each with the default from the YAML. These are
+  the names `call_one.py` sends in `app_config.agent_variables`, so they must
+  match exactly.
+  - `passage_text` is **new**, and it is tonight's printed page itself. It is
+    what the agent practises the hard words from in step 6 of the prompt, and it
+    is the same text the scoring engine aligns the reading against, read off the
+    run by `calls.agent_variables_for`. **Watch this one on the first real
+    call:** a textbook page is a few hundred characters and the docs publish no
+    length limit on a variable's value — and no assurance that there is none —
+    so whether a whole page goes through at all is unproven. If it is refused or
+    truncated, that is the thing to report, and the fallback is to send fewer
+    lines of the page rather than to drop the practice.
+- **Variables → Output**: `handed_to_child` and `not_read_reason` as enums, and
+  `practised_words` as **free text** with the extraction prompt from the YAML.
+  - `practised_words` is the list of words the call actually practised. It
+    cannot be an enum, because the values are words off a different page every
+    evening. The docs document an output variable's shape **only for enums**, so
+    it is not knowable from them whether a free-text one comes back as a list or
+    as one string: `practice.practised_words_from_variables` accepts either, and
+    ignores anything else rather than guessing. Paathshaam stores what comes
+    back beside the scores and **never scores it as reading**.
+  - Nothing a child said is in it. These are printed words off tonight's page.
 - **Voice**: Bulbul **V4** (V3 reached end of life on Voice Agents on
   30 November 2026), a warm Hindi conversational woman's voice from the
   catalog, speaking speed about `0.9`.
@@ -85,8 +103,34 @@ Dashboard → **Samvaad** (https://indus.sarvam.ai/samvaad) → new agent. Then 
   matters most is **Nudge quiet callers → off**. A nudge is the only documented
   thing that makes the agent speak during a silence, and a child reading a page
   is silent-to-the-agent for well over 90 seconds. Also set **Eagerness to
-  respond → Patient** and **Sound sensitivity → Low**.
+  respond → Patient** and **Sound sensitivity → Low**. **Maximum call length is
+  now 7 minutes, not 5:** praising the child and practising three words, with a
+  wait for each repeat, adds about a minute to a call that already has a page
+  read into it.
 - **Advanced → Important words**: the `important_words` list, one at a time.
+
+**Three things to listen for on the first call, in this order.** The first is
+the old one and is still the most important; the other two are the practice.
+
+1. **Did the agent stay quiet through the whole reading?** See below.
+2. **Did it practise, and did it stop at three?** It should praise the child by
+   name, say the practice line in the language of the call, then say each word
+   once and wait for the child to repeat it. One repeat per word. If it drills a
+   word twice, or practises five words, the prompt needs tightening, not the
+   code.
+3. **Did `practised_words` come back, and in what shape?** Check the webhook's
+   `final_agent_variables` (instant outbound) or `output_agent_variables`
+   (campaign). A list and a comma-separated string are both handled; anything
+   else is ignored and the morning list simply shows no practice for that child,
+   which is the right failure.
+
+Two things the first call will also settle, and neither is a bug in this repo if
+it goes the other way: whether a whole `passage_text` is accepted (above), and
+whether the agent's own mid-call sense of which words were hard is anywhere near
+the scoring engine's. It does not have to be. It never tells a child a word was
+wrong, so practising a word the child read fine costs one more word read
+together, and the teacher's list is built from the scoring engine and never from
+the agent's guess.
 
 **A caveat worth testing on the first call:** the docs publish only UI labels
 for turn-taking — "Patient", "Low", "Detect when the caller stops talking" — and
@@ -247,9 +291,11 @@ What Paathshaam asks for, and why:
    settles it; until then both halves stay.
 2. **A cohort's per-contact variables are `app_variables`, not
    `agent_variables`.** An instant outbound call calls the very same thing
-   `agent_variables`. Same five names - `child_name`, `teacher_name`,
-   `school_name`, `page`, `passage_id` - under two different keys, so the agent
-   needs no second set of variables.
+   `agent_variables`. Same six names - `child_name`, `teacher_name`,
+   `school_name`, `page`, `passage_id`, `passage_text` - under two different
+   keys, so the agent needs no second set of variables. `passage_text` is the
+   same for every child in a class, and there is no documented campaign-level
+   variable to say so, so it goes on every contact.
 3. **A campaign's webhook payload is not the instant-outbound one.** There is no
    single `status` field: the call's outcome is `connectivity_status`, alongside
    `completion_status`, `retry_attempt`, `campaign_id`, `cohort_id` and

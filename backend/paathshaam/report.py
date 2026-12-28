@@ -20,6 +20,20 @@ Five statuses, and the order they sort in:
 
 The words to practise are the wrong and skipped words, most often missed first.
 A word the app was *unsure* about is never in that list: it was never a mistake.
+
+Since the call started practising hard words with the child at the end of each
+evening, every row carries three more things, and they are the point of the
+whole feature:
+
+* **practised last night** - the words the call itself said and had the child
+  repeat.  Nothing for the teacher to do; it is there so she knows what the
+  child has already been helped with.
+* **improved after practice** - the practised words a later reading got right.
+  This is the call doing her job for her.
+* **an alert, with the exact word** - a word still read wrong after the call has
+  practised it on at least ``practice_alert_evenings`` separate evenings.  This
+  is the only one that asks anything of her, and it only appears once the help
+  has had its chances (:mod:`paathshaam.followup`).
 """
 
 from __future__ import annotations
@@ -31,6 +45,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .config import ScoringConfig
+from .followup import PracticeSummary, practice_summary
 from .store import (
     READING_NOT_REACHED,
     READING_SCORED,
@@ -79,6 +94,8 @@ class ChildRow:
     #: "recording" for a scored call, "simulated" for demo mode's stand-in.
     source: str = ""
     reading_id: int | None = None
+    #: What the call practised with this child, and whether it worked.
+    practice: PracticeSummary = field(default_factory=PracticeSummary)
 
     @property
     def unsure_share(self) -> float:
@@ -100,6 +117,7 @@ class ChildRow:
             "source": self.source,
             "reading_id": self.reading_id,
             "needs_help_first": self.status in (NEEDS_HELP, LISTEN_AGAIN),
+            **self.practice.to_dict(),
         }
 
 
@@ -195,6 +213,12 @@ def build_rows(
         )
         rows.append(
             ChildRow(
+                practice=practice_summary(
+                    connection,
+                    child_id=int(row["child_id"]),
+                    reading_id=reading_id,
+                    config=config,
+                ),
                 child_id=int(row["child_id"]),
                 name=row["child_name"],
                 status=status,
@@ -241,6 +265,15 @@ def morning_report(
         "headline": headline(rows, school_class.label),
         "not_called": not_called,
         "notes": run.notes,
+        # The children the evening practice has not worked for yet, with the
+        # exact words.  The one thing on this page that asks her to do
+        # something she would not otherwise have known to do.
+        "alerts": [
+            {"child_id": row.child_id, "name": row.name, "words": row.practice.alerts}
+            for row in rows
+            if row.practice.alerts
+        ],
+        "practice_alert_evenings": config.practice_alert_evenings,
     }
 
 
@@ -319,4 +352,7 @@ def child_detail(
         "demo": run.demo,
         "words": words,
         "practice_words": practice_words(word_rows(connection, reading_id)),
+        **practice_summary(
+            connection, child_id=child_id, reading_id=reading_id, config=config
+        ).to_dict(),
     }

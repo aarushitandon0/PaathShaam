@@ -39,6 +39,7 @@
     <div><dt>Listen again</dt><dd id="f-listen">—</dd></div>
     <div><dt>Didn't pick up</dt><dd id="f-quiet">—</dd></div>
     <div><dt>On track</dt><dd id="f-track">—</dd></div>
+    <div><dt>Help hasn't worked</dt><dd id="f-alerts">—</dd></div>
   </dl>
 
   <ol class="report" id="rows"></ol>
@@ -66,6 +67,26 @@
       from a bad phone line, it does not mark the child wrong.
     </p>
   </section>
+
+  <section class="card">
+    <header><h3>What the call did about the hard words</h3></header>
+    <p class="muted">
+      After the child finishes reading, the call praises them by name and then
+      practises up to three of the words they found hard: it says each word
+      slowly, the child repeats it, and it praises them whatever they say. It
+      never says a word was wrong and never gives a score. Those words appear on
+      each row as <em>practised on the call</em>.
+    </p>
+    <p class="muted">
+      A practised word is checked on the child's next reading that has it on the
+      page. One read correctly since then shows as <em>improved after
+      practice</em>. Only when a word is still being read wrong after the call
+      has practised it on <b id="alert-evenings">two</b> separate evenings does
+      this page say <em>help hasn't worked yet</em> and name the word, because
+      that is the point at which the teacher is the one who has to step in. A
+      word the app would not judge never counts as still wrong.
+    </p>
+  </section>
 </main>
 
 <script src="app.js"></script>
@@ -73,7 +94,7 @@
 const runId = params().get('run');
 const target = { value: 60 };
 /** Set from the report itself, before the rows are drawn. */
-const view = { demo: false };
+const view = { demo: false, alertEvenings: 2 };
 
 /** One row of the morning list, as a <details> that opens into the page. */
 function reportRow(row) {
@@ -154,6 +175,11 @@ function reportRow(row) {
     summary.appendChild(words);
   }
 
+  /* What the call itself did about the hard words last night, and whether it
+     worked. The alert is the only one of the three that asks anything of her. */
+  const practice = practiceLines(row);
+  if (practice) { summary.appendChild(practice); }
+
   const hint = document.createElement('span');
   hint.className = 'open-hint';
   hint.textContent = row.reading_id ? 'tap for the page' : '';
@@ -184,6 +210,75 @@ function reportRow(row) {
 
   li.appendChild(details);
   return li;
+}
+
+/** One line per list of words, with the exact words in it.
+ *
+ * `practised` is what the call said and had the child repeat at the end of the
+ * reading. `improved` is the practised words a later reading got right.
+ * `alert` is a word still read wrong after the call has practised it on enough
+ * separate evenings, and it is the only one she has to do anything about.
+ */
+function practiceLine(kind, label, words, why) {
+  const line = document.createElement('div');
+  line.className = 'practice-line';
+  line.dataset.kind = kind;
+
+  const name = document.createElement('span');
+  name.className = 'label';
+  name.textContent = label;
+  line.appendChild(name);
+
+  const list = document.createElement('ul');
+  words.forEach((word) => {
+    const item = document.createElement('li');
+    item.textContent = word;
+    list.appendChild(item);
+  });
+  line.appendChild(list);
+
+  if (why) {
+    const reason = document.createElement('span');
+    reason.className = 'why';
+    reason.textContent = why;
+    line.appendChild(reason);
+  }
+  return line;
+}
+
+/** The three practice lines for one child, or null when there is nothing yet. */
+function practiceLines(row) {
+  const practised = row.practised_words || [];
+  const improved = row.improved_words || [];
+  const alerts = row.alert_words || [];
+  if (!practised.length && !improved.length && !alerts.length) { return null; }
+
+  const one = alerts.length === 1;
+  const box = document.createElement('div');
+  box.className = 'practice-lines';
+
+  if (alerts.length) {
+    box.appendChild(practiceLine(
+      'alert', 'help hasn’t worked yet', alerts,
+      `The call has practised ${one ? 'this word' : 'these words'} on `
+      + `${view.alertEvenings} separate evenings and ${one ? 'it is' : 'they are'} `
+      + 'still being read wrong. Sit with this child on it.',
+    ));
+  }
+  if (practised.length) {
+    box.appendChild(practiceLine(
+      'practised', 'practised on the call', practised,
+      'The call said each of these, the child repeated it, and the call praised '
+      + 'them. Nothing to do.',
+    ));
+  }
+  if (improved.length) {
+    box.appendChild(practiceLine(
+      'improved', 'improved after practice', improved.slice(0, 6),
+      'Practised on an earlier evening, and read correctly since.',
+    ));
+  }
+  return box;
 }
 
 /** Tonight's page for one child, every word marked. */
@@ -224,6 +319,13 @@ function childDetail(child) {
     note.className = 'muted';
     note.textContent = child.note;
     fragment.appendChild(note);
+  }
+
+  const practice = practiceLines(child);
+  if (practice) {
+    const heading = document.createElement('h4');
+    heading.textContent = 'What the call did about the hard words';
+    fragment.append(heading, practice);
   }
 
   if (child.practice_words && child.practice_words.length) {
@@ -275,6 +377,12 @@ async function load() {
 
   showDemoBanner(report.demo);
   view.demo = Boolean(report.demo);
+  view.alertEvenings = report.practice_alert_evenings || 2;
+  const evenings = document.getElementById('alert-evenings');
+  if (evenings) {
+    evenings.textContent = { 1: 'one', 2: 'two', 3: 'three' }[view.alertEvenings]
+      || String(view.alertEvenings);
+  }
   target.value = report.target;
 
   document.getElementById('heading').textContent =
@@ -286,6 +394,7 @@ async function load() {
   document.getElementById('f-listen').textContent = counts['unsure, listen again'] ?? 0;
   document.getElementById('f-quiet').textContent = counts["didn't pick up"] ?? 0;
   document.getElementById('f-track').textContent = counts['on track'] ?? 0;
+  document.getElementById('f-alerts').textContent = (report.alerts || []).length;
 
   const list = document.getElementById('rows');
   list.innerHTML = '';

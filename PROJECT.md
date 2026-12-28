@@ -1,6 +1,6 @@
 # Paathshaam
 
-Every child in a class reads tonight's textbook page aloud on a phone call, and the next morning the teacher knows exactly who is stuck and on which words.
+Every child in a class reads tonight's textbook page aloud on a phone call, the call then helps them with the words they found hard, and the next morning the teacher hears only about the children the help has not worked for.
 
 Built for the Sarvam AI Year-End Hackathon 2026, Read More Books track.
 
@@ -10,15 +10,20 @@ A government school teacher with 35 to 40 children cannot listen to each one rea
 
 ## What Paathshaam does
 
-Paathshaam lets the whole class read to someone every evening without adding work for the teacher. She says the page once, the app calls every child's home at a set time, the child reads the page aloud on that call, and the app scores each word against the printed page. The next morning she sees a short list of the children who need help, with the exact words each one got wrong, so she knows whom to sit with that day.
+Paathshaam lets the whole class read to someone every evening without adding work for the teacher. She says the page once, the app calls every child's home at the time she chooses, the child reads the page aloud on that call, and the app scores each word against the printed page. The next morning she sees a short list of the children who need help, with the exact words each one got wrong, so she knows whom to sit with that day.
+
+The call does not stop at listening. When the child has finished reading, the voice praises them by name and then says, in the family's own language, "come, let us read these words together", and practises up to three of the words they stumbled over: it says each word slowly, the child repeats it once, and it praises them whatever they say. It never tells a child a word was wrong, never gives a score, and never interrupts while the child is still reading. That is what makes Paathshaam a second teacher rather than only a check: most hard words are worked on the same evening they appear, by the call itself, and never have to reach the teacher at all.
+
+She is told about a word only once that has not worked. Every practised word is checked on the child's next reading that has it on the page, and only when the same word is still being read wrong after the call has practised it on two separate evenings does her morning list raise an alert and name the word. A word the app would not judge never counts as still wrong.
 
 A phone call is used because it reaches every home, whether the family has a smartphone or a basic phone, and there is nothing to install or read.
 
 ## The core loop
 
 1. **The teacher says the page.** On her one page she presses the microphone and says "Class 3B, page 32". Sarvam 105B turns that into the class and page, Document AI pulls the passage from the official textbook PDF, and she checks it and presses "Call tonight".
-2. **Every child gets a call and reads.** A Sarvam Voice Agents campaign calls each parent who agreed, in their language with a Bulbul voice, asks them to hand the phone to the child, and stays quiet while the child reads. Busy or unanswered lines are retried at 7:30 and 8 pm.
-3. **The teacher gets a short list.** The child's side of the recording goes to Saaras in verbatim mode, the words are lined up against the page, and each word is marked right, wrong, skipped or unsure, with words correct per minute.
+2. **Every child gets a call and reads.** A Sarvam Voice Agents campaign calls each parent who agreed, in their language with a Bulbul voice, asks them to hand the phone to the child, and stays quiet while the child reads. Busy or unanswered lines are retried half an hour and an hour after the time she chose.
+3. **The call helps with the hard words.** When the child says they are done, the voice praises them by name and practises at most three of the words they found hard, one repeat each, then says goodbye. The words it practised come back as an output variable on the call.
+4. **The teacher gets a short list.** The child's side of the recording is cut where the agent starts speaking again after the reading, so only the reading is scored and never the practice. That part goes to Saaras in verbatim mode, the words are lined up against the page, and each word is marked right, wrong, skipped or unsure, with words correct per minute. Her list shows, per child, what the call practised, what has improved since, and an alert naming any word the help has not worked on yet.
 
 ## One-time setup
 
@@ -34,17 +39,23 @@ A phone call is used because it reaches every home, whether the family has a sma
 5. **Done.** A static public demo of the whole teacher flow, built from the real
    pipeline in demo mode by `backend/paathshaam/export_demo.py` and served from
    `demo-site/` on Vercel, with no backend and no calls.
-6. **Next.** Demo video and submission.
+6. **Done.** The call helps with the hard words: the agent praises the child
+   and practises up to three of them, the reading is cut off the practice before
+   scoring, each practised word is followed up on the child's next reading of a
+   page it appears on, and the teacher is alerted only after two evenings of
+   practice have not worked. Unproven on a real call; see
+   [METHODOLOGY.md](METHODOLOGY.md#8-honest-limits).
+7. **Next.** Demo video and submission.
 
-The whole loop runs: she says the page, every consented child is called and
-reads, and the next morning she gets a short list. 603 tests run with no API
-key, no recordings, no textbook PDF and no phone line. What is still simulated,
+The whole loop runs: she says the page, every consented child is called, reads,
+and is helped with the words they found hard, and the next morning she gets a
+short list - with an alert only where the help has not worked. 649 tests run
+with no API key, no recordings, no textbook PDF and no phone line. What is still simulated,
 and the gaps found in Sarvam's docs, are set out honestly in
 [README.md](README.md#what-is-real-and-what-is-simulated).
 
 ## Later, not for the hackathon
 
-- The agent saying a child's hardest words and having them repeat.
 - A one-line result for the parent at the end of each call.
 - A spoken morning summary call to the teacher.
 - Each child's progress over weeks.

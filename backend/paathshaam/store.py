@@ -159,6 +159,36 @@ CREATE TABLE IF NOT EXISTS word_results (
     reason       TEXT NOT NULL DEFAULT ''
 );
 
+-- The words the call itself practised with one child, and whether the practice
+-- worked.  One row per word per evening it was practised on.
+--
+-- This is the only place a word the *agent* chose is written down.  It holds no
+-- audio and nothing either side said: the word is one of the printed passage's
+-- own words, and `outcome` is what a later reading of a page containing that
+-- word made of it.  `outcome` is 'waiting' until such a reading comes in, then
+-- 'correct', 'wrong' or 'unsure' - and 'unsure' is never read as still wrong,
+-- the same rule the per-word scoring follows.
+CREATE TABLE IF NOT EXISTS practised_words (
+    id                 INTEGER PRIMARY KEY,
+    reading_id         INTEGER NOT NULL REFERENCES readings(id) ON DELETE CASCADE,
+    run_id             INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    child_id           INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+    -- The word as printed on the page, which is what the teacher reads.
+    word               TEXT NOT NULL,
+    -- The same word in the aligner's normalised form, which is what one
+    -- evening's word is matched to another evening's by.
+    normalized         TEXT NOT NULL,
+    -- Where the list came from: 'agent' for the agent's own practised_words
+    -- output variable, 'simulated' for demo mode, 'synthetic' for the labelled
+    -- synthetic test reading.  Never shown as anything it is not.
+    source             TEXT NOT NULL DEFAULT 'agent',
+    outcome            TEXT NOT NULL DEFAULT 'waiting',
+    outcome_reading_id INTEGER REFERENCES readings(id) ON DELETE SET NULL,
+    created_at         TEXT NOT NULL,
+    outcome_at         TEXT,
+    UNIQUE (reading_id, normalized)
+);
+
 -- One photographed register page, read by Document AI Extract and waiting for
 -- the teacher to check it.  Nothing here has reached `children` yet, so
 -- nothing here can be dialled by any code path: `children_to_call` only ever
@@ -203,6 +233,8 @@ CREATE INDEX IF NOT EXISTS idx_consent_child ON consent_calls(child_id);
 CREATE INDEX IF NOT EXISTS idx_consent_attempt ON consent_calls(attempt_id);
 CREATE INDEX IF NOT EXISTS idx_readings_run ON readings(run_id);
 CREATE INDEX IF NOT EXISTS idx_words_reading ON word_results(reading_id, word_index);
+CREATE INDEX IF NOT EXISTS idx_practised_child ON practised_words(child_id, id);
+CREATE INDEX IF NOT EXISTS idx_practised_reading ON practised_words(reading_id);
 CREATE INDEX IF NOT EXISTS idx_register_rows ON register_rows(upload_id, row_index);
 CREATE INDEX IF NOT EXISTS idx_register_uploads_class ON register_uploads(class_id);
 """
@@ -1197,6 +1229,160 @@ def reading_for_child(
         """,
         (run_id, child_id),
     ).fetchone()
+
+
+# ---------------------------------------------------------------------------
+# The words the call practised, and whether the practice worked.
+# ---------------------------------------------------------------------------
+
+#: No later reading has covered this word yet.
+PRACTICE_WAITING = "waiting"
+#: A later reading of a page with this word on it marked it correct.
+PRACTICE_CORRECT = "correct"
+#: A later reading marked it wrong.  The only outcome an alert is built on.
+PRACTICE_WRONG = "wrong"
+#: A later reading would not judge it.  Never read as still wrong.
+PRACTICE_UNSURE = "unsure"
+PRACTICE_OUTCOMES = (
+    PRACTICE_WAITING,
+    PRACTICE_CORRECT,
+    PRACTICE_WRONG,
+    PRACTICE_UNSURE,
+)
+
+#: What filled a row in.  See the table comment in SCHEMA.
+PRACTICE_SOURCE_AGENT = "agent"
+PRACTICE_SOURCE_SIMULATED = "simulated"
+PRACTICE_SOURCE_SYNTHETIC = "synthetic"
+
+
+def save_practised_words(
+    connection: sqlite3.Connection,
+    reading_id: int,
+    words: list[tuple[str, str]],
+    *,
+    source: str = PRACTICE_SOURCE_AGENT,
+) -> int:
+    """Store the words one call practised.  Returns how many rows were written.
+
+    ``words`` is ``(printed word, normalised word)`` pairs, in the order the
+    call practised them.  The run and the child are read off the reading, so a
+    practised word can never be filed under a child who was not on that call.
+
+    Replaces whatever was stored for this reading before, so re-scoring a call
+    does not leave two copies of the same evening's practice.
+    """
+    row = connection.execute(
+        "SELECT run_id, child_id FROM readings WHERE id = ?", (reading_id,)
+    ).fetchone()
+    if row is None:
+        raise StoreError(f"there is no reading {reading_id}")
+
+    connection.execute(
+        "DELETE FROM practised_words WHERE reading_id = ?", (reading_id,)
+    )
+    written = 0
+    for word, normalized in words:
+        if not (normalized or "").strip():
+            continue
+        connection.execute(
+            """
+            INSERT INTO practised_words
+                (reading_id, run_id, child_id, word, normalized, source,
+                 outcome, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (reading_id, normalized) DO NOTHING
+            """,
+            (
+                reading_id,
+                int(row["run_id"]),
+                int(row["child_id"]),
+                word,
+                normalized,
+                source,
+                PRACTICE_WAITING,
+                _now(),
+            ),
+        )
+        written += 1
+    connection.commit()
+    return written
+
+
+def practised_rows_for_reading(
+    connection: sqlite3.Connection, reading_id: int
+) -> list[sqlite3.Row]:
+    """The words one call practised, in the order it practised them."""
+    return connection.execute(
+        "SELECT * FROM practised_words WHERE reading_id = ? ORDER BY id",
+        (reading_id,),
+    ).fetchall()
+
+
+def practised_rows_for_child(
+    connection: sqlite3.Connection, child_id: int
+) -> list[sqlite3.Row]:
+    """Every word ever practised with one child, oldest first."""
+    return connection.execute(
+        "SELECT * FROM practised_words WHERE child_id = ? ORDER BY id",
+        (child_id,),
+    ).fetchall()
+
+
+def waiting_practised_rows(
+    connection: sqlite3.Connection, child_id: int, *, before_reading_id: int
+) -> list[sqlite3.Row]:
+    """This child's practised words that no later reading has judged yet.
+
+    ``before_reading_id`` is the reading about to judge them, and only practice
+    from an **earlier evening** is returned.  That keeps a reading from
+    answering its own practice: the words practised at the end of tonight's call
+    come after the page has been read, so they are about tomorrow's reading, not
+    tonight's.
+
+    "Earlier" is the run's own call time, not the order rows happen to have been
+    written in, because an evening that was scored late - a retry at eight, a
+    recording scored by hand the next day - is still the evening it was.  Two
+    runs at the very same minute fall back to the row order.
+    """
+    return connection.execute(
+        """
+        SELECT p.* FROM practised_words p
+        JOIN runs pr ON pr.id = p.run_id
+        JOIN readings me ON me.id = ?
+        JOIN runs mine ON mine.id = me.run_id
+        WHERE p.child_id = ?
+          AND p.outcome = ?
+          AND p.reading_id != me.id
+          AND (pr.call_at < mine.call_at
+               OR (pr.call_at = mine.call_at AND p.reading_id < me.id))
+        ORDER BY pr.call_at, p.id
+        """,
+        (before_reading_id, child_id, PRACTICE_WAITING),
+    ).fetchall()
+
+
+def set_practice_outcome(
+    connection: sqlite3.Connection,
+    practised_id: int,
+    *,
+    outcome: str,
+    outcome_reading_id: int,
+) -> None:
+    """Record what a later reading made of one practised word."""
+    if outcome not in PRACTICE_OUTCOMES:
+        raise StoreError(
+            f"{outcome!r} is not one of {', '.join(PRACTICE_OUTCOMES)}"
+        )
+    connection.execute(
+        """
+        UPDATE practised_words
+        SET outcome = ?, outcome_reading_id = ?, outcome_at = ?
+        WHERE id = ?
+        """,
+        (outcome, outcome_reading_id, _now(), practised_id),
+    )
+    connection.commit()
 
 
 # ---------------------------------------------------------------------------

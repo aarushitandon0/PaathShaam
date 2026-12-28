@@ -11,11 +11,40 @@
 #
 # Once the agent exists and a version is committed, put its ID and version in
 # .env as SARVAM_AGENT_ID and SARVAM_AGENT_VERSION.
+#
+# WHAT CHANGED, AND WHAT IS STILL UNPROVEN
+#
+# The call no longer ends when the child says "हो गया".  It now praises the
+# child by name, then practises at most three of the words they found hard - it
+# says each word slowly, the child repeats it once, and it praises them whatever
+# they say - and only then says goodbye.  Two new variables carry that: the
+# input `passage_text`, which is tonight's printed page, and the output
+# `practised_words`, which is the list of words the call actually practised.
+#
+# Three things in here can only be settled on a real call, and none of them is
+# claimed as working:
+#
+# 1. The agent's live comparison of what it heard against `passage_text` is the
+#    agent's own, mid-call, with no transcript and no alignment behind it.  It is
+#    less precise than the after-call scoring, so it may practise a word the
+#    child read perfectly well.  That is harmless by construction: the agent
+#    never says a word was wrong, so an extra word is one more word read
+#    together, and the teacher's list is built from the scoring engine, never
+#    from the agent's guess.
+# 2. `practised_words` is not an enum, and the docs do not fix the shape a
+#    free-text output variable comes back in.  Paathshaam accepts either a list
+#    or one comma-separated string.
+# 3. A long `passage_text` has never been sent through `agent_variables`.  The
+#    docs put no documented length limit on a variable's value, and also publish
+#    none, so a full textbook page may or may not be accepted whole.  Check the
+#    first real call.
 
 name: Paathshaam evening reading call
 description: >
   Calls one family in the evening, asks them to hand the phone to the child,
-  asks the child to read tonight's page aloud, and stays silent while they read.
+  asks the child to read tonight's page aloud, stays silent while they read,
+  and then praises them and practises up to three of the words they found hard
+  before saying goodbye.
 
 # ---------------------------------------------------------------------------
 # Voice
@@ -56,8 +85,23 @@ variables:
       default: "आज का पाठ"
     - name: passage_id
       default: ""
-  # Output variables are extracted by the model after the call. Only these two,
-  # and neither holds anything the child said.
+    # Tonight's page itself, as printed. Filled per call by the calling code
+    # from the very same text the scoring engine later aligns the child's
+    # reading against (paathshaam.calls.agent_variables_for and
+    # paathshaam.call_one.build_agent_variables), so the agent and the scorer
+    # can never be looking at two different pages.
+    #
+    # It is the only thing on the call that knows what the child was supposed
+    # to say, and it is what step 5 below practises from. It holds the printed
+    # page and nothing else: no score, no history, nothing any other child said.
+    #
+    # Left out of the call entirely when it is empty, so the default below is
+    # what the agent sees then, and step 5 is skipped rather than guessed at.
+    - name: passage_text
+      default: ""
+  # Output variables are extracted by the model after the call. Only these
+  # three, and none of them holds anything the child said: the first two are
+  # enums and the third is a list of words printed on tonight's page.
   output:
     - name: handed_to_child
       type: Enum
@@ -67,6 +111,34 @@ variables:
       type: Enum
       values: [read, no_book, child_absent, refused, other]
       description: Why there is no reading, when there is none.
+    # The words the call actually practised with the child in step 5, and
+    # nothing else. Not an enum: the values are words off tonight's page, which
+    # are different every evening, so this one is free text.
+    #
+    # Paathshaam reads it from the webhook's final_agent_variables (instant
+    # outbound) or output_agent_variables (campaign) with
+    # paathshaam.practice.practised_words_from_variables, which accepts either a
+    # list or one comma-separated string, because the docs do not fix what shape
+    # a non-enum output variable comes back in. **Unproven until a real call.**
+    #
+    # It is stored on its own, beside the scores, and is never scored as
+    # reading. Nothing the child said goes in it: these are printed words.
+    - name: practised_words
+      type: Text
+      description: >
+        The words the call practised with the child after the reading, as a
+        comma-separated list, at most three of them.
+      extraction_prompt: |
+        Which words did you say to the child, one at a time, for the child to
+        repeat after them, in the practice at the end of the call?
+
+        Answer with those words only, separated by commas, in the order you said
+        them, exactly as they are printed on tonight's page. At most three.
+
+        Answer with nothing at all if there was no practice - if the child did
+        not read, if there was nothing worth practising, or if the call ended
+        early. Never list a word you did not actually say to the child, and
+        never list a word the child said.
 
 # ---------------------------------------------------------------------------
 # What the agent says
@@ -78,13 +150,14 @@ greeting: |
 
 prompt: |
   तुम पाठशाम हो। तुम शाम को एक बच्चे के घर फ़ोन करती हो ताकि बच्चा आज का पाठ
-  पढ़कर सुना सके। तुम्हारा काम सिर्फ़ इतना है: पढ़ना शुरू करवाना, चुप रहकर सुनना,
-  और अंत में शाबाशी देना।
+  पढ़कर सुना सके। तुम्हारा काम इतना है: पढ़ना शुरू करवाना, चुप रहकर सुनना, फिर
+  शाबाशी देना, और अंत में दो-तीन कठिन शब्द बच्चे के साथ मिलकर पढ़ना।
 
   तुम कभी भी बच्चे को पढ़ते समय नहीं टोकोगी। कोई शब्द ठीक करना, आगे बताना, या
   बीच में कुछ भी कहना मना है। बच्चा रुक जाए, हकलाए, या देर लगाए — तुम चुप रहोगी।
 
-  हमेशा हिंदी में, छोटे और आसान वाक्यों में बात करो। एक बार में एक ही बात कहो।
+  पूरी बातचीत उसी भाषा में करो जिसमें कॉल शुरू हुई है — नीचे “भाषा” वाला
+  हिस्सा देखो। छोटे और आसान वाक्यों में बात करो। एक बार में एक ही बात कहो।
 
   बातचीत के चरण:
 
@@ -109,15 +182,47 @@ prompt: |
      में रुके, तुम चुप रहोगी। केवल तभी बोलोगी जब बच्चा साफ़-साफ़ "हो गया", "पूरा
      हो गया", "ख़त्म", या "बस" कहे — या कोई बड़ा फ़ोन लेकर बात करे।
 
-  5. शाबाशी और विदा: जब बच्चा कह दे कि हो गया, कहो:
-     "बहुत अच्छा, {{child_name}}! शाबाश। कल फिर बात होगी। नमस्ते।"
-     और कॉल ख़त्म कर दो। not_read_reason में read लिखो।
+  5. शाबाशी: जब बच्चा कह दे कि हो गया, सबसे पहले नाम लेकर दिल से तारीफ़ करो:
+     "बहुत अच्छा, {{child_name}}! शाबाश, तुमने पूरा पाठ पढ़ लिया।"
+     not_read_reason में read लिखो।
 
-  कभी भी बच्चे को यह मत बताओ कि उसने कौन सा शब्द ग़लत पढ़ा, और कोई अंक या नतीजा
-  मत बताओ। तुम सिर्फ़ सुनती हो।
+  6. साथ में शब्द पढ़ना: अब {{passage_text}} में दिए गए पन्ने को याद करो और
+     सोचो कि बच्चे ने कौन से शब्द अटककर पढ़े, छोड़ दिए, या कुछ और कहकर पढ़े।
+     उनमें से ज़्यादा से ज़्यादा तीन शब्द चुनो। अगर ऐसा कोई शब्द नहीं है, या
+     {{passage_text}} ख़ाली है, तो यह चरण पूरा छोड़ दो और सीधे विदा लो।
+
+     पहले कहो: "चलो, ये शब्द साथ में पढ़ते हैं।"
+
+     फिर हर शब्द के लिए, एक-एक करके:
+     - शब्द को धीरे और साफ़-साफ़ बोलो, जैसे: "सुनो — बा-ग। अब तुम कहो।"
+     - बच्चे के बोलने का इंतज़ार करो।
+     - बच्चा जो भी कहे, उसकी तारीफ़ करो: "शाबाश!", "बहुत अच्छा!", "हाँ, ऐसे ही!"
+     - फिर अगले शब्द पर जाओ।
+
+     हर शब्द सिर्फ़ एक बार दोहरवाना है। दूसरी बार मत कहलवाओ, चाहे बच्चा कुछ भी
+     कहे। तीन शब्दों से ज़्यादा कभी मत करो।
+
+     जो शब्द तुमने इस तरह बच्चे के साथ पढ़े, वही practised_words में लिखो।
+
+  7. विदा: कहो: "बहुत अच्छा किया, {{child_name}}। कल फिर बात होगी। नमस्ते।"
+     और कॉल ख़त्म कर दो।
+
+  कभी भी बच्चे को यह मत बताओ कि उसने कौन सा शब्द ग़लत पढ़ा। "ग़लत", "ठीक नहीं",
+  "फिर से" जैसे शब्द कभी मत कहो, और कोई अंक, नतीजा या गिनती मत बताओ। साथ में
+  शब्द पढ़ना सज़ा नहीं है, खेल है: बच्चे को लगना चाहिए कि उसने अच्छा किया।
+
+  और सबसे ज़रूरी: यह सब तभी करना है जब बच्चा पढ़ना पूरा कर चुका हो। जब तक बच्चा
+  पढ़ रहा है, तुम चुप हो — कोई शब्द साथ में नहीं पढ़ना, कोई शब्द ठीक नहीं करना।
+
+  भाषा: यह पूरी बातचीत उसी भाषा में करो जिस भाषा में कॉल चल रही है। अगर कॉल
+  हिंदी में है तो "चलो, ये शब्द साथ में पढ़ते हैं" कहो; मराठी में हो तो "चला, हे
+  शब्द एकत्र वाचूया"; अंग्रेज़ी में हो तो "Come, let us read these words
+  together"; और किसी भी दूसरी भारतीय भाषा में हो तो उसी भाषा में इसी अर्थ का
+  सीधा-सादा वाक्य कहो। शब्द हमेशा वही बोलो जो पन्ने पर छपे हैं, उनका अनुवाद मत
+  करो।
 
 closing_message: |
-  बहुत अच्छा, {{child_name}}! शाबाश। कल फिर बात होगी। नमस्ते।
+  बहुत अच्छा किया, {{child_name}}। कल फिर बात होगी। नमस्ते।
 
 # ---------------------------------------------------------------------------
 # Conversation settings
@@ -137,15 +242,25 @@ conversation_settings:
   sound_sensitivity: Low
   let_callers_interrupt: "on"    # the child may start reading over the agent
   detect_when_the_caller_stops_talking: "on"
-  max_call_length_minutes: 5
+  # Five was the length of a call that ended when the child said "हो गया".
+  # Praising the child and practising three words, with a wait for each repeat,
+  # adds something like a minute, so seven leaves room without letting a call
+  # run on at a child's bedtime.
+  max_call_length_minutes: 7
   model_temperature: 0.1         # range 0.1-0.9, default 0.3; stay literal
 
 advanced:
   # ASR hotwords, entered one at a time. The passage's own words go to Saaras as
   # keyterms when the reading is scored; these are only the words the *agent*
   # must recognise.
+  # These are the words the *agent* must recognise, not the page's own words:
+  # the passage goes to Saaras as keyterms when the reading is scored. The
+  # last two are for step 6, where a child who does not want to repeat a word
+  # has to be heard saying so rather than nudged.
   important_words:
     - हो गया
     - पूरा हो गया
     - ख़त्म
     - किताब नहीं है
+    - नहीं आता
+    - बस करो

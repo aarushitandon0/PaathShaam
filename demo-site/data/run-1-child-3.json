@@ -1,5 +1,8 @@
 {
   "accuracy": 0.9833333333333333,
+  "alert_words": [
+    "ऊँची"
+  ],
   "child": {
     "id": 3,
     "name": "Kabir"
@@ -12,6 +15,7 @@
     "wrong": 0
   },
   "demo": true,
+  "improved_words": [],
   "note": "",
   "notes": [
     "SYNTHETIC TEST READING: this is Bulbul reading a deliberately corrupted copy of the page, pitch-raised and mixed with phone-line noise. It is not a child, and it is never shown as a real reading.",
@@ -21,20 +25,37 @@
     "the transcript's first word starts 2.1s into the recording, so any page words before it are unsure, never skipped",
     "DEMO MODE: this row is the synthetic test reading (Bulbul voice, planted mistakes). No child read it: it is Bulbul reading a deliberately corrupted copy of the page, and it is on the list to show what the engine does with mistakes that were written down before the audio was made."
   ],
+  "practice_history": [
+    {
+      "evenings": 3,
+      "improved": false,
+      "last_judged": "wrong",
+      "outcomes": [
+        "wrong",
+        "wrong"
+      ],
+      "still_wrong": true,
+      "word": "ऊँची"
+    }
+  ],
+  "practice_source": "synthetic",
   "practice_words": [
+    "ऊँची"
+  ],
+  "practised_words": [
     "ऊँची"
   ],
   "reading_seconds": 29.47,
   "reasons": [],
   "run": {
     "approved": true,
-    "approved_at": "2026-12-28T15:31:28",
+    "approved_at": "2026-12-29T04:25:01",
     "book_id": "",
-    "call_at": "2026-12-28T19:00",
+    "call_at": "2026-12-29T19:00",
     "call_time_label": "7:00 pm",
     "campaign_id": null,
     "class_id": 1,
-    "created_at": "2026-12-28T15:31:28",
+    "created_at": "2026-12-29T04:25:01",
     "demo": true,
     "id": 1,
     "language_code": "hi-IN",
@@ -42,8 +63,8 @@
       "the demo site stands in for Sarvam 105B here, so no key is needed",
       "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page.",
       "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
-      "Aarav: simulated at 38 wcpm",
-      "Diya: simulated at 72 wcpm",
+      "Aarav: simulated at 38 wcpm; practised “गाँव”: read it correctly this time; practised “एक”: read it correctly this time; practised “के”: still did not read it; the call practised “बाग”, “के”, “पेड़”",
+      "Diya: simulated at 72 wcpm; practised “दिन”: read it correctly this time; practised “छोटे”: read it correctly this time; the call practised “एक”",
       "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm"
     ],
     "page": 32,

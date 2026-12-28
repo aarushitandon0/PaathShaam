@@ -17,9 +17,11 @@
   "notes": [
     "Every screen's data here was produced by running the real pipeline in demo mode, with no API key and no phone line.",
     "Three of the four children are marked as consented for the demo, with the reason on each row. Meera is left without consent on purpose: she is the one who proves the rule, and she appears on no call list.",
+    "synthetic test reading: 27 Dec was read as well, so the words the call practised that night could be judged on the next one. Nobody read it.",
+    "synthetic test reading: 28 Dec was read as well, so the words the call practised that night could be judged on the next one. Nobody read it.",
     "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
-    "Aarav: simulated at 38 wcpm",
-    "Diya: simulated at 72 wcpm",
+    "Aarav: simulated at 38 wcpm; practised “गाँव”: read it correctly this time; practised “एक”: read it correctly this time; practised “के”: still did not read it; the call practised “बाग”, “के”, “पेड़”",
+    "Diya: simulated at 72 wcpm; practised “दिन”: read it correctly this time; practised “छोटे”: read it correctly this time; the call practised “एक”",
     "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm",
     "One reading on this list is the synthetic test reading: Bulbul reading a deliberately corrupted copy of the page, with one skipped word, one misread word, one repeated word and a two-second hesitation written down before the audio was made. The real engine scored it, so its numbers are measured rather than made up, and it is labelled 'synthetic test reading (Bulbul voice, planted mistakes)' everywhere it appears. No child read it."
   ],

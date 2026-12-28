@@ -1,5 +1,6 @@
 {
   "accuracy": 0.9841269841269841,
+  "alert_words": [],
   "child": {
     "id": 2,
     "name": "Diya"
@@ -12,24 +13,95 @@
     "wrong": 1
   },
   "demo": true,
+  "improved_words": [
+    "छोटा",
+    "वह",
+    "लगती",
+    "दिन",
+    "छोटे"
+  ],
   "note": "",
   "notes": [
     "DEMO MODE: this reading was not spoken by a child. It is made up from the page itself so the screens have something to show, and it is marked 'simulated' everywhere it appears."
   ],
+  "practice_history": [
+    {
+      "evenings": 1,
+      "improved": true,
+      "last_judged": "correct",
+      "outcomes": [
+        "correct"
+      ],
+      "still_wrong": false,
+      "word": "छोटा"
+    },
+    {
+      "evenings": 1,
+      "improved": true,
+      "last_judged": "correct",
+      "outcomes": [
+        "correct"
+      ],
+      "still_wrong": false,
+      "word": "वह"
+    },
+    {
+      "evenings": 1,
+      "improved": true,
+      "last_judged": "correct",
+      "outcomes": [
+        "correct"
+      ],
+      "still_wrong": false,
+      "word": "लगती"
+    },
+    {
+      "evenings": 1,
+      "improved": true,
+      "last_judged": "correct",
+      "outcomes": [
+        "correct"
+      ],
+      "still_wrong": false,
+      "word": "दिन"
+    },
+    {
+      "evenings": 1,
+      "improved": true,
+      "last_judged": "correct",
+      "outcomes": [
+        "correct"
+      ],
+      "still_wrong": false,
+      "word": "छोटे"
+    },
+    {
+      "evenings": 1,
+      "improved": false,
+      "last_judged": "",
+      "outcomes": [],
+      "still_wrong": false,
+      "word": "एक"
+    }
+  ],
+  "practice_source": "simulated",
   "practice_words": [
+    "एक"
+  ],
+  "practised_words": [
     "एक"
   ],
   "reading_seconds": 51.66666666666667,
   "reasons": [],
   "run": {
     "approved": true,
-    "approved_at": "2026-12-28T15:31:28",
+    "approved_at": "2026-12-29T04:25:01",
     "book_id": "",
-    "call_at": "2026-12-28T19:00",
+    "call_at": "2026-12-29T19:00",
     "call_time_label": "7:00 pm",
     "campaign_id": null,
     "class_id": 1,
-    "created_at": "2026-12-28T15:31:28",
+    "created_at": "2026-12-29T04:25:01",
     "demo": true,
     "id": 1,
     "language_code": "hi-IN",
@@ -37,8 +109,8 @@
       "the demo site stands in for Sarvam 105B here, so no key is needed",
       "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page.",
       "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
-      "Aarav: simulated at 38 wcpm",
-      "Diya: simulated at 72 wcpm",
+      "Aarav: simulated at 38 wcpm; practised “गाँव”: read it correctly this time; practised “एक”: read it correctly this time; practised “के”: still did not read it; the call practised “बाग”, “के”, “पेड़”",
+      "Diya: simulated at 72 wcpm; practised “दिन”: read it correctly this time; practised “छोटे”: read it correctly this time; the call practised “एक”",
       "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm"
     ],
     "page": 32,

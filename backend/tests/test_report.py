@@ -274,6 +274,75 @@ def test_one_childs_page_comes_back_word_by_word(db, run_id, config):
     assert detail["wcpm"] == 42.0
 
 
+def test_the_morning_list_shows_what_the_call_practised_and_the_alert(
+    db, run_id, config
+):
+    """The three practice lines, end to end through the real report builder.
+
+    Two evenings of practice on two words: one the child now reads, one they
+    still do not.  Only the second reaches her as an alert, and it names the
+    exact word.
+    """
+    from paathshaam.followup import record_practice_outcomes, record_practised_words
+    from paathshaam.store import PRACTICE_SOURCE_AGENT, get_run
+
+    child_id, reading_id = _child(db, run_id, "Aarav")
+    run = get_run(db, run_id)
+
+    # Two earlier evenings on the same page, both practising the same two words.
+    for _ in range(2):
+        earlier_run = create_run(
+            db,
+            class_id=run.class_id,
+            page=32,
+            passage_text=PASSAGE,
+            call_at="2026-12-24T19:00",
+        )
+        earlier = start_reading(db, run_id=earlier_run, child_id=child_id)
+        record_practised_words(
+            db, earlier, ["baag", "unchi"], source=PRACTICE_SOURCE_AGENT
+        )
+
+    # Tonight: word1 is read correctly, word2 is still wrong.
+    report = _report(correct=10, wrong=2, wcpm=38.0, needs_help=True)
+    report.words[10].passage_word = "baag"
+    report.words[10].normalized = "baag"
+    report.words[10].status = WordStatus.CORRECT
+    report.words[11].passage_word = "unchi"
+    report.words[11].normalized = "unchi"
+    report.words[11].status = WordStatus.WRONG
+    save_score(db, reading_id, report, source="simulated")
+    record_practice_outcomes(db, reading_id, report)
+    record_practised_words(db, reading_id, ["unchi"], source=PRACTICE_SOURCE_AGENT)
+
+    whole = morning_report(db, run_id, config)
+    [row] = whole["rows"]
+
+    assert row["practised_words"] == ["unchi"]
+    assert row["improved_words"] == ["baag"]
+    assert row["alert_words"] == ["unchi"]
+    assert whole["alerts"] == [
+        {"child_id": child_id, "name": "Aarav", "words": ["unchi"]}
+    ]
+    assert whole["practice_alert_evenings"] == config.practice_alert_evenings
+
+    # And the same three lists are on the child's own page.
+    detail = child_detail(db, run_id, child_id, config)
+    assert detail["alert_words"] == ["unchi"]
+    assert detail["improved_words"] == ["baag"]
+
+
+def test_a_class_nobody_has_been_practised_in_reports_no_alerts(db, run_id, config):
+    child_id, reading_id = _child(db, run_id, "Diya")
+    save_score(db, reading_id, _report(correct=20, wcpm=70.0), source="simulated")
+
+    whole = morning_report(db, run_id, config)
+
+    assert whole["alerts"] == []
+    assert whole["rows"][0]["practised_words"] == []
+    assert whole["rows"][0]["alert_words"] == []
+
+
 def test_a_word_to_practise_is_shown_as_printed_without_its_full_stop():
     """The aligner's normalised form is the wrong thing to show a teacher."""
     from paathshaam.report import printed_word

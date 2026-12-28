@@ -39,7 +39,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from .audio import AudioError, extract_caller_channel
+from .audio import AudioError
 from .campaign import (
     ALLOWED_END_TIME,
     ALLOWED_START_TIME,
@@ -53,9 +53,16 @@ from .campaign import (
 )
 from .config import ScoringConfig
 from .consent import asked_to_stop
+from .followup import record_practice_outcomes, record_practised_words
 from .models import ReadingReport
 from .normalize import call_language_name
+from .practice import (
+    find_cut,
+    practised_words_from_variables,
+    write_reading_only,
+)
 from .store import (
+    PRACTICE_SOURCE_AGENT,
     Child,
     Run,
     SchoolClass,
@@ -142,8 +149,15 @@ def agent_variables_for(
 ) -> dict[str, str]:
     """The per-call detail the agent's prompt reads out to this family.
 
-    The same five variable names ``call_one`` uses, so one agent config serves
-    both a single test call and a whole class.
+    The same variable names ``call_one`` uses, so one agent config serves both a
+    single test call and a whole class.
+
+    ``passage_text`` is tonight's page itself, straight off the run, which is the
+    very same text the scoring engine later aligns the child's reading against.
+    The agent needs it to practise the hard words at the end of the call: it is
+    the only thing on the call that knows what the child was meant to say.  It
+    is the printed page and nothing else - no score, no history, nothing another
+    child said.
     """
     return {
         "child_name": child.name,
@@ -151,6 +165,7 @@ def agent_variables_for(
         "school_name": school_class.school_name or "the school",
         "page": str(run.page),
         "passage_id": f"run-{run.id}",
+        "passage_text": run.passage_text,
     }
 
 
@@ -509,7 +524,20 @@ def score_recording(
     *,
     client: Any | None = None,
 ) -> tuple[ReadingReport, int]:
-    """Keep the caller's channel of one recording and score it.
+    """Keep the reading half of the caller's channel, and score that.
+
+    Two cuts are made, and they are different things:
+
+    1. **The caller's channel**, so the agent's voice is not in the audio at
+       all.  A child must never be marked on words the agent said.
+    2. **Everything before the practice**, because the call no longer ends when
+       the child finishes the page: the agent praises them and then practises up
+       to three hard words, and the child repeats each one.  The cut is found on
+       the agent's own channel, at the point it starts speaking again after the
+       long silence the reading leaves there
+       (:func:`paathshaam.practice.find_cut`).  Without it every practised word
+       would be read twice into the transcript, after the agent had just said it
+       out loud, which is the one thing the scoring must never do.
 
     Returns the report and how many channels the recording had, so the result
     can say whether the agent really was on its own channel.
@@ -520,11 +548,15 @@ def score_recording(
     passage_path.parent.mkdir(parents=True, exist_ok=True)
     passage_path.write_text(passage_text, encoding="utf-8")
 
-    caller_wav, channels = extract_caller_channel(
-        recording, work_dir / "caller_channel.wav"
+    from .audio import load_audio
+
+    channels = load_audio(recording)[0].shape[1]
+    cut = find_cut(recording, config)
+    reading_wav = write_reading_only(
+        recording, work_dir / "caller_channel.wav", cut
     )
     report = score_reading(
-        caller_wav,
+        reading_wav,
         passage_path,
         language_code,
         config,
@@ -541,7 +573,53 @@ def score_recording(
             f"kept the caller's channel of a {channels}-channel recording; the "
             "agent's voice was not scored"
         )
+    report.notes.append(cut.note)
     return report, channels
+
+
+def record_practice(
+    connection: sqlite3.Connection,
+    *,
+    reading_id: int,
+    run_id: int,
+    report: ReadingReport,
+    agent_variables: dict[str, Any] | None,
+    config: ScoringConfig,
+) -> list[str]:
+    """Write down what the call practised, and judge the earlier evenings.
+
+    Two separate things, in the order they have to happen:
+
+    1. **Tonight's reading answers the practice that came before it.**  Every
+       word this child was practised on an earlier evening that is printed on
+       tonight's page gets an outcome: correct, still wrong, or unsure - and
+       unsure is never read as still wrong.
+    2. **Tonight's practice is written down**, from the agent's own
+       ``practised_words`` output variable, for a later evening to answer.  It
+       is stored on its own, next to the scores, and is never scored as reading.
+
+    Returns lines for the run's notes.  An agent that filled nothing in leaves
+    no rows and no note: a missing output variable is a thing to see on the
+    first real call, not a thing to guess at.
+    """
+    notes = record_practice_outcomes(connection, reading_id, report)
+
+    practised = practised_words_from_variables(
+        agent_variables, limit=config.max_practice_on_call
+    )
+    if practised:
+        record_practised_words(
+            connection,
+            reading_id,
+            practised,
+            source=PRACTICE_SOURCE_AGENT,
+        )
+        notes.append(
+            "the call practised " + ", ".join(f"“{w}”" for w in practised)
+        )
+    for note in notes:
+        add_run_note(connection, run_id, note)
+    return notes
 
 
 def score_and_save(
@@ -554,6 +632,7 @@ def score_and_save(
     config: ScoringConfig | None = None,
     call_status: str | None = None,
     client: Any | None = None,
+    agent_variables: dict[str, Any] | None = None,
 ) -> ReadingReport:
     """Download one call's recording, score it, save the result, delete the audio.
 
@@ -582,6 +661,14 @@ def score_and_save(
             interaction_id=interaction_id,
             call_status=call_status,
             source="recording",
+        )
+        record_practice(
+            connection,
+            reading_id=reading_id,
+            run_id=run.id,
+            report=report,
+            agent_variables=agent_variables,
+            config=config,
         )
         finish_run_if_complete(connection, run.id)
         return report
@@ -644,6 +731,7 @@ def handle_outcome(
             config=config,
             call_status=status,
             client=client,
+            agent_variables=outcome.final_agent_variables,
         )
     except (VoiceAgentError, AudioError, ValueError, OSError) as exc:
         save_not_reached(
