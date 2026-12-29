@@ -119,10 +119,10 @@ DEMO_QUESTIONS_FILE = DOC_AI_DIR / f"questions-{DEMO_PAGE:04d}.json"
 DEMO_SENTENCE = f"Class 3B, Hindi, page {DEMO_PAGE}, aaj shaam saat baje"
 
 #: The one page that is copied in, and the files each screen needs beside it.
-#: ``login.html`` is written twice - as itself and as ``index.html``, which is
-#: where the demo opens - because the first thing a teacher meets is the sign-in,
-#: and so a judge walks the same path she walks. It signs into the seeded demo
-#: account and nothing else.
+#: ``landing.html`` is written twice - as itself and as ``index.html``, which is
+#: the home page - because the first thing anyone meets is what this is and why
+#: it exists. The sign-in is one click away, from the top bar and from the hero,
+#: and it signs into the seeded demo account and nothing else.
 PAGES = (
     "landing.html",
     "login.html",
@@ -948,16 +948,16 @@ def banner_html(*, night: bool) -> str:
 def _link_rewrites(run_id: int) -> list[tuple[str, str]]:
     """The served app's routes, as the file each becomes on a static host.
 
-    ``index.html`` is the **sign-in**, not the landing page: the demo opens
-    where a teacher opens the app, so a judge lands on the login screen with the
-    demo account printed on it and walks the same path she walks. The landing
-    page is still there, at ``landing.html``, and the header links to it.
+    ``index.html`` is the **landing page**, the same as on a served app: a
+    visitor arrives at what this is and why it exists, and goes to the sign-in
+    from the top bar or from the hero. The sign-in is at ``login.html``, with
+    the demo account printed on it, and it links back here.
     """
     return [
         ('href="/demo"', f'href="report.html?run={run_id}"'),
         ('href="/app"', 'href="app.html"'),
-        ('href="/login"', 'href="index.html"'),
-        ('href="/"', 'href="landing.html"'),
+        ('href="/login"', 'href="login.html"'),
+        ('href="/"', 'href="index.html"'),
     ]
 
 
@@ -990,11 +990,11 @@ def copy_pages(out_dir: Path, run_id: int, *, frontend: Path = FRONTEND_DIR) -> 
         html = to_static_page(
             source.read_text(encoding="utf-8"), name=name, run_id=run_id
         )
-        # The sign-in is written twice, under both names: as `index.html`, so
-        # the demo opens on it, and as `login.html`, so a link written by the
-        # app itself - a 401 bouncing a signed-out browser, say - still lands
+        # The landing page is written twice, under both names: as `index.html`,
+        # so that `/` is the home page the way it is on a served app, and as
+        # `landing.html`, so a link written to that file name still lands
         # somewhere. They are the same bytes.
-        targets = ["index.html", name] if name == "login.html" else [name]
+        targets = ["index.html", name] if name == "landing.html" else [name]
         for target_name in targets:
             (out_dir / target_name).write_text(html, encoding="utf-8")
             written.append(target_name)
@@ -1160,10 +1160,10 @@ python -m paathshaam.export_demo      # needs no API key
 ```
 
 Vercel serves this folder as a static site; `vercel.json` in the repository root
-says so. **The demo opens on `index.html`, which is the sign-in screen** with the
-demo account printed on it, because that is where a teacher opens the app. The
-landing page is `landing.html`, and the morning list this demo was built around
-is `report.html?run={run_id}`.
+says so. **The demo opens on `index.html`, which is the landing page** - what
+this is and why it exists - and both of its *Sign in* buttons go to
+`login.html`, the sign-in screen with the demo account printed on it. The
+morning list this demo was built around is `report.html?run={run_id}`.
 
 Nothing here talks to a server. `static-demo.js` answers every `/api/...` fetch
 out of `data/`, and every button that would place a call, ask for consent,

@@ -12,7 +12,7 @@ Built for the Sarvam AI Year-End Hackathon 2026, in the *Read More Books* track.
 
 **[▶ Live demo](https://paath-shaam-sh.vercel.app/)** — the whole teacher flow with a made-up class, no backend and no calls placed.
 
-**Sign in as** `demo@paathshaam.app` **/** `paathshaam-demo` — a demo account on a demo site. The login is filled in for you; press *Sign in*. It is public on purpose, so never type a real password into it.
+It opens on the landing page. Press **Sign in** — in the top bar, or *Try the teacher demo* under the first sentence — and **sign in as** `demo@paathshaam.app` **/** `paathshaam-demo`, a demo account on a demo site. The login is filled in for you; press *Sign in*. It is public on purpose, so never type a real password into it.
 
 </div>
 
@@ -44,7 +44,7 @@ Recorded from the running app, not mock-ups. Every name is made up.
 
 ### Walking through it
 
-The [live demo](https://paath-shaam-sh.vercel.app/) **opens on the sign-in screen**, because that is where a teacher opens the app. Sign in with the demo account above and you are on Sunita's own page. From there it is six screens, in the order she meets them:
+The [live demo](https://paath-shaam-sh.vercel.app/) **opens on the landing page** — what this is and why it exists. Both of its *Sign in* buttons go to [the sign-in](https://paath-shaam-sh.vercel.app/login); sign in with the demo account above and you are on Sunita's own page. From there it is six screens, in the order she meets them:
 
 | | Screen | What to look at |
 |---|---|---|
@@ -253,7 +253,7 @@ Open <http://127.0.0.1:8000> and sign in as `demo@paathshaam.app` / `paathshaam-
 | `/demo` | straight to the demo class's morning list |
 | `/docs` | the API, as FastAPI documents it |
 
-Every page but the first two sends a signed-out browser to `/login`, and every `/api/` route answers 401 without a session. The landing page's libraries and typefaces are committed under [`frontend/vendor/`](frontend/vendor/), so a blocked CDN cannot take the demo down. There is still no build step.
+Every page but the first two sends a signed-out browser to `/login?next=`, and back to the page she was after once she is in; every `/api/` route answers 401 without a session. The landing page's libraries and typefaces are committed under [`frontend/vendor/`](frontend/vendor/), so a blocked CDN cannot take the demo down. There is still no build step.
 
 **Demo mode** (`PAATHSHAAM_DEMO=1`) runs the full flow with no calls placed. The consent filter, approval gate, database, screens and scoring engine are all the real ones; only the telephone is replaced. Put a recording at `recordings/demo/aarav.wav` and it is scored by the real pipeline with real Saaras; without one, a stand-in reading is generated from the page and labelled `simulated` everywhere it appears. Demo mode never asks for consent, because a simulated yes is not consent.
 

@@ -13,10 +13,10 @@ python -m paathshaam.export_demo      # needs no API key
 ```
 
 Vercel serves this folder as a static site; `vercel.json` in the repository root
-says so. **The demo opens on `index.html`, which is the sign-in screen** with the
-demo account printed on it, because that is where a teacher opens the app. The
-landing page is `landing.html`, and the morning list this demo was built around
-is `report.html?run=1`.
+says so. **The demo opens on `index.html`, which is the landing page** - what
+this is and why it exists - and both of its *Sign in* buttons go to
+`login.html`, the sign-in screen with the demo account printed on it. The
+morning list this demo was built around is `report.html?run=1`.
 
 Nothing here talks to a server. `static-demo.js` answers every `/api/...` fetch
 out of `data/`, and every button that would place a call, ask for consent,

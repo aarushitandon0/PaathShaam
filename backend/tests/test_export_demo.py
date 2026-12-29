@@ -255,29 +255,51 @@ def test_the_banner_is_in_the_flow_so_it_cannot_cover_the_hero(site):
 def test_the_landing_pages_banner_is_the_night_one(site):
     """The landing page is the only one on the night palette.
 
-    It lives at ``landing.html`` now: ``index.html`` is the sign-in, because the
-    demo opens where a teacher opens the app.
+    It is written under both ``index.html`` and ``landing.html``, so both carry
+    the night banner; the sign-in and the teacher screens carry the day one.
     """
-    assert "demo-site-banner night" in (site / "landing.html").read_text(
-        encoding="utf-8"
-    )
-    for daytime in ("index.html", "app.html"):
+    for night in ("index.html", "landing.html"):
+        assert "demo-site-banner night" in (site / night).read_text(
+            encoding="utf-8"
+        )
+    for daytime in ("login.html", "app.html"):
         assert "demo-site-banner night" not in (site / daytime).read_text(
             encoding="utf-8"
         )
 
 
-def test_the_demo_opens_on_the_sign_in(site):
-    """A judge should land where the teacher lands, not on the brochure."""
+def test_the_demo_opens_on_the_landing_page(site):
+    """`/` is what this is and why it exists, the same as on a served app."""
     index = (site / "index.html").read_text(encoding="utf-8")
+    landing = (site / "landing.html").read_text(encoding="utf-8")
+
+    assert "<title>Paathshaam</title>" in index
+    assert 'id="auth-form"' not in index
+    # The same bytes under both names, so a link to either still lands.
+    assert index == landing
+
+
+def test_the_sign_in_is_its_own_page_and_links_back(site):
+    """The sign-in moved off `/`, and still shows the demo login."""
     login = (site / "login.html").read_text(encoding="utf-8")
 
-    assert "Paathshaam — sign in" in index
-    assert 'id="auth-form"' in index
-    # The same bytes under both names, so a link the app writes still lands.
-    assert index == login
-    # And the landing page is still there, one click away.
-    assert 'href="landing.html"' in index
+    assert "Paathshaam — sign in" in login
+    assert 'id="auth-form"' in login
+    assert 'id="demo-login-banner"' in login
+    # A way back to the landing page.
+    assert 'href="index.html"' in login
+
+
+def test_both_sign_in_buttons_are_on_the_landing_page(site):
+    """One in the top bar on every screen size, one in the hero."""
+    index = (site / "index.html").read_text(encoding="utf-8")
+
+    assert index.count('href="login.html"') >= 2
+    assert index.count('>Sign in<') >= 1
+    assert "Try the teacher demo" in index
+    # The top bar's sign-in is a button, and buttons are the one thing the
+    # phone layout keeps: the plain nav links are the only ones it hides.
+    assert ".links a:not(.pill){display:none}" in index
 
 
 def test_see_the_demo_class_points_at_the_static_morning_list(site):
@@ -312,6 +334,7 @@ def test_a_page_is_rewritten_without_touching_the_original():
     before = (
         '<html><head><title>x</title></head><body>\n'
         '<a href="/app">Tonight</a><a href="/demo">Demo</a><a href="/">Home</a>\n'
+        '<a href="/login">Sign in</a>\n'
         '<script src="app.js"></script></body></html>'
     )
 
@@ -319,8 +342,9 @@ def test_a_page_is_rewritten_without_touching_the_original():
 
     assert 'href="app.html"' in after
     assert 'href="report.html?run=7"' in after
-    # "/" is the landing page, and "/login" is index.html, where the demo opens.
-    assert 'href="landing.html"' in after
+    # "/" is index.html, the landing page, and "/login" is login.html.
+    assert 'href="index.html"' in after
+    assert 'href="login.html"' in after
     assert "demo-site-banner" in after
     assert 'href="/' not in after
 
