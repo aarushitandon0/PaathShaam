@@ -1,5 +1,7 @@
 # The demo video
 
+**[▶ Watch it](https://youtu.be/R0TmiFsMqq4)** — the published cut.
+
 Three files, and they are the whole of it:
 
 | File | What it is |

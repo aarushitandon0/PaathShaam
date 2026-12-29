@@ -10,7 +10,9 @@ Built for the Sarvam AI Year-End Hackathon 2026, in the *Read More Books* track.
      editor that shows no picture, open docs/images/hero.svg in a browser. -->
 ![A street of small houses at dusk: the sky darkens, the clock reaches seven, and one window after another lights up as each child's home gets the evening reading call](docs/images/hero.svg)
 
-**[▶ Live demo](https://paath-shaam-sh.vercel.app/)** — the whole teacher flow with a made-up class, no backend and no calls placed.
+**[▶ Watch the film](https://youtu.be/R0TmiFsMqq4)** · **[▶ Live demo](https://paath-shaam-sh.vercel.app/)**
+
+The film is the whole idea end to end: she says the page, the calls go out at the time she picked, a child reads, the voice practises a word with them, and the list is waiting in the morning. The live demo is the whole teacher flow with a made-up class, no backend and no calls placed.
 
 It opens on the landing page. Press **Sign in** — in the top bar, or *Try the teacher demo* under the first sentence — and **sign in as** `demo@paathshaam.app` **/** `paathshaam-demo`, a demo account on a demo site. The login is filled in for you; press *Sign in*. It is public on purpose, so never type a real password into it.
 
@@ -59,7 +61,7 @@ Every screen's data came from running the real pipeline in demo mode — the rea
 
 Two things in it are saved rather than live, and both say so on screen: the **Document AI result** for page 115 (`samples/doc_ai/page-0115.json`) and the **two questions** (`questions-0115.json`). Both came off real calls and were saved so the demo rebuilds with no API key and without the textbook PDF, which is not ours to redistribute.
 
-> **The demo video** of a real evening is recorded separately and linked here once a Sarvam phone number clears KYC. Nothing in this repository fakes a ringing phone; see [what is real and what is simulated](#what-is-real-and-what-is-simulated).
+> **[The film](https://youtu.be/R0TmiFsMqq4)** shows the evening as the family meets it. It is an illustrated film, not a recording of a real call — nothing in it, and nothing in this repository, is a real child or a real family's phone. What the real calls on 29 December did prove is written up in [testing on real calls](#testing-on-real-calls), and the rest in [what is real and what is simulated](#what-is-real-and-what-is-simulated).
 
 ---
 
@@ -101,7 +103,9 @@ Five things per child. Only two of them ask anything of her.
 
 ### The rule the whole thing is built around
 
-**A child is never marked down on something the app might have misheard.** Phone audio is 8 kHz and children's voices are hard to transcribe, so a near miss, a word one letter from the printed word, and anything spoken while the audio was not clearly above the call's own noise floor are all marked **unsure** — shown in grey and left out of the accuracy count entirely, so they neither help nor hurt. The same rule carries into the questions: an answer the app could not hear is *unsure*, **never** *not*, and can never on its own put a child in front of the teacher. [METHODOLOGY.md](METHODOLOGY.md) has the scoring in full.
+**A child is never marked down on something the app might have misheard.** Phone audio is 8 kHz and children's voices are hard to transcribe, so a near miss, a word one letter from the printed word, and anything spoken while the audio was not clearly above the call's own noise floor are all marked **unsure** — shown in grey and left out of the accuracy count entirely, so they neither help nor hurt. The same rule carries into the questions: an answer the app could not hear is *unsure*, **never** *not*, and can never on its own put a child in front of the teacher.
+
+The same rule is why the printed page and the transcript are put into one form before anything is compared: one script, one case, no punctuation, and the two Devanagari nasal marks a printer and a recogniser swap freely folded into one, so गेहूँ on the page and गेहूं in the transcript are one word. Real calls found that one: see [a printer's nasal mark](#a-printers-nasal-mark-was-marking-correct-reading-unsure). [METHODOLOGY.md](METHODOLOGY.md) has the scoring in full.
 
 ---
 
@@ -124,7 +128,7 @@ Ten Indian languages — Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malaya
 | **Bulbul V4** | A friendly voice in the family's language, on every call | [`agent/reading_agent.yaml`](agent/reading_agent.yaml) |
 | **Document AI** — Parse | Reads tonight's page out of the textbook PDF | [`doc_ai.py`](backend/paathshaam/doc_ai.py), [`passage.py`](backend/paathshaam/passage.py) |
 | **Document AI** — Extract | Reads names and parents' numbers off a photo of the class register | [`register.py`](backend/paathshaam/register.py) |
-| **Mayura** | Puts transcript and printed page into one script before comparing | [`normalize.py`](backend/paathshaam/normalize.py) |
+| **Mayura** | Puts transcript and printed page into one script before comparing; the same step then folds the nasal marks a printer and a recogniser swap, in pure Python with no call | [`normalize.py`](backend/paathshaam/normalize.py) |
 | **Sarvam 105B** | Turns *"Class 3B, page 32"* into a class and page; **writes the two questions** from the confirmed page | [`understand.py`](backend/paathshaam/understand.py), [`questions.py`](backend/paathshaam/questions.py) |
 
 ---
@@ -280,11 +284,13 @@ the end, and of the mistakes planted in it **one was caught outright**.
 | **kheejhkar** | khinchkar | **wrong - caught** |
 | milin | mili | unsure |
 | jaden | jade | unsure |
-| gehun (twice) | gehun, written with anusvara | unsure |
+| gehun (twice) | gehun, written with anusvara | unsure, **now correct** |
 
 The three near-misses are nasalisation differences, as likely to be the line or
 the recogniser as the reader, and every one of them went to **unsure, never
-wrong**. On the completed call only about half the page reached the transcript
+wrong**. The last of them is not a near miss at all and is now scored correct;
+see [the nasal mark](#a-printers-nasal-mark-was-marking-correct-reading-unsure)
+below. On the completed call only about half the page reached the transcript
 and the last turn arrived garbled, and **every one of those words was marked
 unsure and not one was marked wrong**. That is the fairness rule this whole app
 turns on, holding on real audio: a child is never marked wrong on a word the app
@@ -311,6 +317,26 @@ guess**:
 
 When the child said they did not know, the call answered warmly and moved on, and
 never said an answer was wrong.
+
+### A printer's nasal mark was marking correct reading unsure
+
+The calls turned up one fault that nothing written by hand had: **chandrabindu
+(ँ) and anusvara (ं) are written interchangeably across printed Hindi, and
+Saaras returns whichever it likes.** A textbook printing गेहूँ came back as गेहूं
+on about half the calls. That pair scored 0.80 similar — under every threshold
+in the app — so a word the child read correctly was marked *unsure* on the page,
+and an answer spelled with the other mark was marked **not understood**: the
+child had it right and was recorded as not having followed the story, which two
+evenings running would have put them in front of the teacher for nothing.
+
+[`normalize.py`](backend/paathshaam/normalize.py) now **folds the two marks
+together** as part of the same-script step, before anything is compared, so the
+fix reaches the words, the answers and the recall questions at once. Only that
+one pair is folded, and the marks are folded rather than dropped: dropping them
+would make हंस and हस the same word, which they are not. **The fold can only
+ever move a word towards *correct*, never towards *wrong*** — three unit tests
+hold that line, including one that the fold does not merge two genuinely
+different words.
 
 ### The campaign path is still not proven
 
@@ -355,7 +381,7 @@ not been changed yet.
 
 Honestly, as of this commit.
 
-**Built and running against the live Sarvam APIs.** The scoring engine end to end — caller channel, 8 kHz conversion, Saaras batch in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch alignment, the unsure rule, words correct per minute. Sarvam 105B reading the teacher's sentence and writing the page's two questions. Document AI Parse on a real NCERT PDF, and Extract on a register photo with its per-field confidence. Instant outbound calls and campaigns, the webhook, and scoring each recording when it arrives. **861 unit tests run with no API key, no recording, no textbook PDF and no phone line.**
+**Built and running against the live Sarvam APIs.** The scoring engine end to end — caller channel, 8 kHz conversion, Saaras batch in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch alignment, the unsure rule, words correct per minute. Sarvam 105B reading the teacher's sentence and writing the page's two questions. Document AI Parse on a real NCERT PDF, and Extract on a register photo with its per-field confidence. Instant outbound calls and campaigns, the webhook, and scoring each recording when it arrives. **868 unit tests run with no API key, no recording, no textbook PDF and no phone line.**
 
 **Not yet proven:**
 
@@ -410,7 +436,7 @@ cp .env.example .env            # on Windows: copy .env.example .env
 
 cd backend
 python -m paathshaam.seed       # the demo account and Class 3B; prints the login
-python -m pytest                # 837 tests, no key or network needed
+python -m pytest                # 868 tests, no key or network needed
 uvicorn paathshaam.api:app --reload --port 8000
 ```
 
@@ -454,6 +480,6 @@ cd demo-site && python -m http.server 8899     # then open http://127.0.0.1:8899
 | [backend/README.md](backend/README.md) | The developer guide: every module, command-line tool and flag |
 | [agent/README.md](agent/README.md) | The Sarvam dashboard steps, the agent variables, and the doc gaps found while building |
 | [frontend/README.md](frontend/README.md) | The teacher's screens |
-| [textbooks/README.md](textbooks/README.md) · [samples/README.md](samples/README.md) · [video/README.md](video/README.md) | Adding real NCERT PDFs; the sample passages and register; the demo video |
+| [textbooks/README.md](textbooks/README.md) · [samples/README.md](samples/README.md) · [video/README.md](video/README.md) | Adding real NCERT PDFs; the sample passages and register; [the film](https://youtu.be/R0TmiFsMqq4) and what must not change between its two cuts |
 
 The NCERT and state-board PDFs are not ours to redistribute, so they are not in this repository. No real child's name, number or voice is in it either: the sample register, the sample passages and the demo class are all made up.

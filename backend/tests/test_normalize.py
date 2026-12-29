@@ -199,3 +199,46 @@ def test_a_language_we_cannot_speak_leaves_the_agent_on_its_own_default():
     assert call_language_name("mr-IN") == "Marathi"
     assert call_language_name("sat-IN") is None   # Saaras has it, Bulbul does not
     assert call_language_name("") is None
+
+
+# ---------------------------------------------------------------------------
+# The two interchangeable nasal marks.
+#
+# Found on a real call: the page printed गेहूँ, Saaras returned गेहूं, and the
+# pair scored 0.80 similar - under every threshold in the app. The printed word
+# was marked unsure, and an answer of "गेहूं" to a question whose expected
+# answer was "गेहूँ" was marked **not understood**, for a child who had it right.
+# ---------------------------------------------------------------------------
+
+
+def test_chandrabindu_and_anusvara_are_one_word():
+    """गेहूँ as printed and गेहूं as transcribed are the same word."""
+    from paathshaam.normalize import normalize_word
+
+    assert normalize_word("गेहूँ") == normalize_word("गेहूं")
+    assert normalize_word("हँसी") == normalize_word("हंसी")
+
+
+def test_folding_the_nasals_does_not_merge_different_words():
+    """The mark is folded, never dropped: हस and हंस stay two words."""
+    from paathshaam.normalize import normalize_word
+
+    assert normalize_word("हस") != normalize_word("हंस")
+    assert normalize_word("बाग") != normalize_word("बाघ")
+
+
+def test_an_answer_spelled_with_the_other_nasal_is_still_understood():
+    """The bug as the child met it, end to end."""
+    from paathshaam.comprehension import PageQuestion, mark_answer
+    from paathshaam.config import ScoringConfig
+
+    question = PageQuestion(
+        kind="what_happened",
+        question="अगली बार किसान ने क्या बोया?",
+        expected_answer="गेहूँ",
+        key_points=["गेहूँ"],
+    )
+
+    mark = mark_answer(question, "अगली बार किसान ने गेहूं बो दिए।", ScoringConfig())
+
+    assert mark.mark == "understood"

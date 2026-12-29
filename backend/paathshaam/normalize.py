@@ -122,6 +122,25 @@ _NOISE_CHARS = dict.fromkeys(
     [0x093C, 0x0951, 0x0952, 0x0953, 0x0954, 0x200C, 0x200D, 0xFEFF], None
 )
 
+# Nasal marks that stand in for each other in ordinary spelling, folded to one
+# form rather than dropped - dropping them would make "हस" and "हंस" the same
+# word, which they are not.
+#
+# Chandrabindu (ँ) and anusvara (ं) are written interchangeably across printed
+# Hindi, and Saaras returns whichever it likes: a textbook printing गेहूँ comes
+# back as गेहूं on about half the calls.  Before this fold, that pair scored
+# 0.80 similar - under every threshold in the app - so the printed word was
+# marked *unsure* on the page, and, worse, an answer of "गेहूं" to a question
+# whose expected answer was "गेहूँ" was marked **not understood**.  Found on a
+# real call: the child answered correctly and was recorded as not having
+# followed the story, which two evenings running would have raised an alert to
+# the teacher about a child who had it right.
+#
+# Folding can only ever move a word towards *correct*, never towards *wrong*.
+# The other Devanagari nasals are left alone: candrabindu and anusvara are the
+# only pair a printer and a recogniser swap freely.
+_NASAL_FOLD = {0x0901: "ं"}
+
 _WORD_SPLIT_RE = re.compile(r"\s+", re.UNICODE)
 
 
@@ -157,9 +176,15 @@ def dominant_script(words: Iterable[str]) -> str | None:
 
 
 def strip_marks(text: str) -> str:
-    """Remove punctuation, symbols and script noise; keep letters and digits."""
+    """Remove punctuation, symbols and script noise; keep letters and digits.
+
+    Also folds the two interchangeable Devanagari nasal marks together, so a
+    page printing गेहूँ and a transcript saying गेहूं are one word.  See
+    :data:`_NASAL_FOLD`.
+    """
     text = unicodedata.normalize("NFC", text)
     text = text.translate(_NOISE_CHARS)
+    text = text.translate(_NASAL_FOLD)
     kept = []
     for char in text:
         category = unicodedata.category(char)
