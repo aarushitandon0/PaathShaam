@@ -1,0 +1,5 @@
+      PID    PPID    PGID     WINPID   TTY         UID    STIME COMMAND
+     8535    8525    8525      19932  ?         197609 18:49:48 /c/Program Files/PyManager/python
+      716       1     716      10844  cons0     197609 03:13:53 /usr/bin/bash
+     8525       1    8525      20280  ?         197609 18:49:48 /usr/bin/bash
+     8588     716    8588      10252  cons0     197609 18:52:53 /usr/bin/PS

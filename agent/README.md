@@ -233,7 +233,8 @@ Copy `.env.example` to `.env` and fill in these, all from the dashboard:
 
 | Setting | Where it comes from |
 |---|---|
-| `SARVAM_API_KEY` | Settings → **API Key** |
+| `SARVAM_API_KEY` | Settings → **API Key** on https://dashboard.sarvam.ai. The **model** key: Saaras, Bulbul, Mayura, Document AI, 105B. Sent as `api-subscription-key` |
+| `SARVAM_VOICE_AGENTS_API_KEY` | Settings → **API Key** on the Voice Agents dashboard (https://indus.sarvam.ai). A **different key**, sent as `X-API-Key`, for the calls, campaigns, recordings and analytics |
 | `SARVAM_ORG_ID` | the dashboard URL, or Settings |
 | `SARVAM_WORKSPACE_ID` | the dashboard URL, or Settings |
 | `SARVAM_AGENT_ID` | the reading agent's **···** menu → **Copy agent ID** |
@@ -243,8 +244,26 @@ Copy `.env.example` to `.env` and fill in these, all from the dashboard:
 | `SARVAM_CONNECTION_ID` | the connection made in step 1, under Deploy → Phone Numbers |
 | `SARVAM_AGENT_PHONE_NUMBER` | the number bought in step 1, in E.164 form |
 
-`.env` is git-ignored and the key is never logged, printed or written into a
+`.env` is git-ignored and neither key is ever logged, printed or written into a
 result.
+
+**The two keys are the thing to get right.** Voice Agents is a separate service
+from the model APIs, with a separate key as well as a separate header, and the
+first real test call is what proved it: the model key sent to
+`apps.sarvam.ai` comes back as
+
+```
+401 {"error":{"message":"(401) Unauthorized","type":"unauthorized","code":401,
+     "data":{"details":"Invalid API key format."}}}
+```
+
+— a *format* complaint, raised before the org or the workspace is looked at, so
+it reads like a malformed key rather than the wrong one of two. Sending no
+`X-API-Key` at all, by contrast, is answered with "Provide a Bearer token or
+X-API-Key header", which is how you can tell the header is right and the key is
+not. `SARVAM_API_KEY` is still accepted as a fallback when
+`SARVAM_VOICE_AGENTS_API_KEY` is unset, for a workspace where one key covers
+both.
 
 ### 6. Create the consent agent too
 

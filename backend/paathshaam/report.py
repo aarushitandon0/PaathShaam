@@ -4,7 +4,7 @@ The teacher gets about five minutes with this page before the first bell, so it
 answers one question - *who do I sit with today, and on which words* - and
 orders itself to answer it from the top down.
 
-Five statuses, and the order they sort in:
+Six statuses, and the order they sort in:
 
 1. ``needs help`` - read, and below the target or over the error share.  The
    children she came to this page for.  Slowest reader first, because that is
@@ -12,10 +12,14 @@ Five statuses, and the order they sort in:
 2. ``unsure, listen again`` - read, but the app would not judge enough of the
    page to be fair about it: a bad line, a quiet child.  Not a result, and not
    nothing either, so it sits above the children who are fine.
-3. ``didn't pick up`` - no reading tonight.  Nothing to teach from, but she may
-   want to send a note home.
-4. ``on track`` - read at or above the target.  Nothing to do.
-5. ``still waiting`` - the evening is not over for this child yet, usually
+3. ``read, but could not be scored`` - the call connected and the child read,
+   and the reading was lost on our side afterwards: the recording would not
+   download, the transcript would not come back.  Nothing to teach from either,
+   but it is **not** the family's doing and she must not be told it was.
+4. ``didn't pick up`` - nobody answered, so there was no reading tonight.
+   Nothing to teach from, but she may want to send a note home.
+5. ``on track`` - read at or above the target.  Nothing to do.
+6. ``still waiting`` - the evening is not over for this child yet, usually
    because Sarvam has a retry still to come.
 
 The words to practise are the wrong and skipped words, most often missed first.
@@ -74,15 +78,24 @@ from .store import (
     reading_rows,
     word_rows,
 )
+from .transcript_reading import TRANSCRIPT_CONFIDENCE_NOTE, TRANSCRIPT_SOURCE
 
-#: The five statuses, in the order they sort in.
+#: The six statuses, in the order they sort in.
 NEEDS_HELP = "needs help"
 LISTEN_AGAIN = "unsure, listen again"
+COULD_NOT_SCORE = "read, but could not be scored"
 NOT_REACHED = "didn't pick up"
 ON_TRACK = "on track"
 WAITING = "still waiting"
 
-STATUS_ORDER = (NEEDS_HELP, LISTEN_AGAIN, NOT_REACHED, ON_TRACK, WAITING)
+STATUS_ORDER = (
+    NEEDS_HELP,
+    LISTEN_AGAIN,
+    COULD_NOT_SCORE,
+    NOT_REACHED,
+    ON_TRACK,
+    WAITING,
+)
 
 #: Over this share of the page left unsure, the reading is not judged at all and
 #: the teacher is asked to listen again rather than shown a number to trust.
@@ -107,8 +120,14 @@ class ChildRow:
     practice_words: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
     note: str = ""
-    #: "recording" for a scored call, "simulated" for demo mode's stand-in.
+    #: "recording" for a scored call, "transcript" for one scored from the
+    #: call's transcript because no recording could be had, "simulated" for demo
+    #: mode's stand-in.
     source: str = ""
+    #: Set when the numbers on this row are less trustworthy than usual, with
+    #: the reason in the teacher's own words.  A reading scored from the
+    #: transcript rather than the recording always carries it.
+    confidence: str = ""
     reading_id: int | None = None
     #: What the call practised with this child, and whether it worked.
     practice: PracticeSummary = field(default_factory=PracticeSummary)
@@ -135,6 +154,7 @@ class ChildRow:
             "reasons": self.reasons,
             "note": self.note,
             "source": self.source,
+            "confidence": self.confidence,
             "reading_id": self.reading_id,
             "needs_help_first": self.status in (NEEDS_HELP, LISTEN_AGAIN),
             **self.practice.to_dict(),
@@ -184,6 +204,16 @@ def status_for(row: sqlite3.Row, counts: dict[str, int], config: ScoringConfig) 
     if row["status"] == READING_WAITING:
         return WAITING
     if row["status"] == READING_NOT_REACHED:
+        # A call that connected is not a call nobody answered.  The child may
+        # have picked up, handed the phone over and read the whole page, and
+        # the reading been lost afterwards - the recording not downloadable,
+        # the transcript not fetchable.  Telling the teacher "didn't pick up"
+        # for that sends her after a family who did everything right, so the
+        # two are different rows on her list.  Proven on the first real reading
+        # call: the child read the page to the end and Sarvam then answered the
+        # recording download with 404.
+        if row["call_status"] == "connected":
+            return COULD_NOT_SCORE
         return NOT_REACHED
 
     total = counts.get("total") or 0
@@ -257,6 +287,11 @@ def build_rows(
                 reasons=json.loads(row["reasons_json"] or "[]"),
                 note=row["not_reached_reason"] or "",
                 source=row["source"],
+                confidence=(
+                    TRANSCRIPT_CONFIDENCE_NOTE
+                    if row["source"] == TRANSCRIPT_SOURCE
+                    else ""
+                ),
                 reading_id=reading_id,
             )
         )

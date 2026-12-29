@@ -50,7 +50,12 @@ class MissingAPIKey(RuntimeError):
 
 
 def get_api_key() -> str:
-    """Return the Sarvam API key, or raise with instructions.
+    """Return the Sarvam **model** API key, or raise with instructions.
+
+    This is the key for Saaras, Bulbul, Mayura, Document AI and Sarvam 105B,
+    which authenticate with an ``api-subscription-key`` header.  Voice Agents
+    is a different service with a different key: see
+    :func:`get_voice_agents_api_key`.
 
     The key itself is never included in any exception message or log line.
     """
@@ -63,6 +68,37 @@ def get_api_key() -> str:
             "(Alignment and WCPM unit tests run without a key.)"
         )
     return key
+
+
+def get_voice_agents_api_key() -> str:
+    """Return the Voice Agents API key, or raise with instructions.
+
+    **Voice Agents is a separate service with its own key.**  The model APIs
+    take an ``api-subscription-key`` header and a key that the dashboard issues
+    under Settings → API Key; Voice Agents takes an ``X-API-Key`` header and a
+    key of its own, and the two are not interchangeable.  Sending a model key
+    to ``apps.sarvam.ai`` is answered with ``401 "Invalid API key format."``
+    before the org is even looked at, which is a confusing way to find this out.
+
+    ``SARVAM_API_KEY`` is still accepted as a fallback, for a workspace whose
+    one key happens to work for both, but ``SARVAM_VOICE_AGENTS_API_KEY`` wins
+    when it is set.
+
+    The key itself is never included in any exception message or log line.
+    """
+    load_env()
+    key = os.environ.get("SARVAM_VOICE_AGENTS_API_KEY", "").strip()
+    if key:
+        return key
+    fallback = os.environ.get("SARVAM_API_KEY", "").strip()
+    if fallback:
+        return fallback
+    raise MissingAPIKey(
+        "SARVAM_VOICE_AGENTS_API_KEY is not set. Copy .env.example to .env and "
+        "put your Voice Agents key in it - it is a different key from "
+        "SARVAM_API_KEY, which is for Saaras, Bulbul, Mayura, Document AI and "
+        "105B. (Alignment and WCPM unit tests run without either.)"
+    )
 
 
 def _env_bool(name: str, default: bool) -> bool:

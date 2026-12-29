@@ -1667,13 +1667,14 @@ def unconfirm_passage(connection: sqlite3.Connection, run_id: int) -> None:
     connection.commit()
 
 
-def approve_run(
-    connection: sqlite3.Connection, run_id: int, *, campaign_id: str | None = None
-) -> Run:
-    """Mark a run approved. Returns the run as it now is.
+def check_run_approvable(connection: sqlite3.Connection, run_id: int) -> Run:
+    """Raise unless this run may be approved. Returns the run, unchanged.
 
-    Approving twice is refused rather than ignored: the second press would
-    place a second round of calls to the same families.
+    The two refusals of :func:`approve_run` without its write, so a caller can
+    check them *before* placing any call and still leave the run a draft.
+    :func:`paathshaam.calls.schedule_tonight` needs that: a scheduler that
+    fails must not leave behind a run marked approved that nothing will ever
+    call, and which a second press is then refused for.
     """
     run = get_run(connection, run_id)
     if run.approved:
@@ -1691,6 +1692,18 @@ def approve_run(
             f"cannot be scheduled. Open the page, check the text against the "
             f"page image, and press Confirm."
         )
+    return run
+
+
+def approve_run(
+    connection: sqlite3.Connection, run_id: int, *, campaign_id: str | None = None
+) -> Run:
+    """Mark a run approved. Returns the run as it now is.
+
+    Approving twice is refused rather than ignored: the second press would
+    place a second round of calls to the same families.
+    """
+    check_run_approvable(connection, run_id)
     connection.execute(
         "UPDATE runs SET status = ?, approved_at = ?, campaign_id = ? WHERE id = ?",
         (RUN_APPROVED, _now(), campaign_id, run_id),

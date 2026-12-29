@@ -10,9 +10,11 @@ from ever going out at midnight because a server was late.
 Verified against the Sarvam docs read on 26 Dec 2026:
 
 * https://docs.sarvam.ai/voice-agents/api/introduction - every Voice Agents
-  service authenticates with an **``X-API-Key``** header, and campaigns and
-  cohorts live under ``https://apps.sarvam.ai/api/scheduling`` with paths of the
-  form ``/v1/orgs/{org_id}/workspaces/{workspace_id}/...``.
+  service authenticates with an **``X-API-Key``** header carrying
+  ``SARVAM_VOICE_AGENTS_API_KEY`` (its own key, not the model APIs'
+  ``SARVAM_API_KEY``), and campaigns and cohorts live under
+  ``https://apps.sarvam.ai/api/scheduling`` with paths of the form
+  ``/v1/orgs/{org_id}/workspaces/{workspace_id}/...``.
 * https://docs.sarvam.ai/api-reference/campaigns/create -
   ``POST /scheduling/v1/orgs/{org_id}/workspaces/{workspace_id}/campaigns``
   takes ``name``, ``app_config``, ``start_timestamp``, ``end_timestamp`` (which

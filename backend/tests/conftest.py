@@ -14,6 +14,22 @@ from paathshaam.config import ScoringConfig  # noqa: E402
 from paathshaam.models import SpokenWord  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _no_dotenv(monkeypatch) -> None:
+    """No test ever reads the developer's real ``.env``.
+
+    :func:`paathshaam.config.load_env` loads ``backend/.env`` with
+    ``override=False``, so without this a variable a test deletes with
+    ``monkeypatch.delenv`` is quietly restored from the file and the suite's
+    result depends on whose machine it runs on.  Found the hard way: the test
+    that proves a missing ``SARVAM_CONNECTION_ID`` is named in the error passed
+    only while ``.env`` happened not to have one.
+    """
+    from paathshaam import config as config_module
+
+    monkeypatch.setattr(config_module, "DOTENV_PATHS", ())
+
+
 @pytest.fixture
 def config() -> ScoringConfig:
     """The default thresholds."""

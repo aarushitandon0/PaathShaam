@@ -7,6 +7,12 @@ Verified against the Sarvam docs read on 25 Dec 2026:
   **``X-API-Key``** header, not the ``api-subscription-key`` header the model
   APIs use. ``org_id`` and ``workspace_id`` come from the dashboard URL or
   Settings; there is no API that discovers them.
+
+  The key is a different key too, not only a different header:
+  ``SARVAM_VOICE_AGENTS_API_KEY``, not the ``SARVAM_API_KEY`` that Saaras,
+  Bulbul, Mayura, Document AI and 105B take. Proven on the first real call -
+  the model key is answered with ``401 {"details": "Invalid API key format."}``
+  here, before the org is looked at at all.
 * https://docs.sarvam.ai/voice-agents/api/instant-outbound/create -
   ``POST /outbounds/v1/orgs/{org_id}/workspaces/{workspace_id}/outbounds`` with
   ``app_config`` (``app_id``, ``app_version``, ``connection_config`` of
@@ -45,7 +51,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from .config import get_api_key, load_env
+from .config import get_voice_agents_api_key, load_env
 
 #: Base URLs, per the Voice Agents API introduction.
 OUTBOUNDS_BASE_URL = "https://apps.sarvam.ai/api/outbounds"
@@ -268,7 +274,10 @@ def _client(timeout_seconds: float) -> Any:
             "httpx is not installed: pip install -r backend/requirements.txt"
         ) from exc
     return httpx.Client(
-        headers={"X-API-Key": get_api_key(), "Content-Type": "application/json"},
+        headers={
+            "X-API-Key": get_voice_agents_api_key(),
+            "Content-Type": "application/json",
+        },
         timeout=timeout_seconds,
     )
 
@@ -278,9 +287,11 @@ def _describe_http_error(exc: Exception) -> str:
     response = getattr(exc, "response", None)
     status = getattr(response, "status_code", None)
     hints = {
-        401: "the API key was rejected, or it does not belong to this org: "
-        "check SARVAM_API_KEY and SARVAM_ORG_ID in .env",
-        403: "the API key is not allowed to use this org or workspace",
+        401: "the Voice Agents key was rejected, or it does not belong to this "
+        "org: check SARVAM_VOICE_AGENTS_API_KEY and SARVAM_ORG_ID in .env. "
+        "Voice Agents has its own key; SARVAM_API_KEY is the model-API one and "
+        'is answered with "Invalid API key format." here',
+        403: "the Voice Agents key is not allowed to use this org or workspace",
         404: "not found: check SARVAM_AGENT_ID and the interaction id",
         422: "Sarvam rejected the request body",
         429: "Sarvam rate limit hit: wait and try again",

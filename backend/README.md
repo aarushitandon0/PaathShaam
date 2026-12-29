@@ -58,8 +58,16 @@ python -m pip install -r backend/requirements.txt
 copy .env.example .env        # then put your key from dashboard.sarvam.ai in it
 ```
 
-`.env` is git-ignored. The key is read from `SARVAM_API_KEY` and is never
-printed, logged, or written into a report.
+`.env` is git-ignored. There are **two** keys, and neither is ever printed,
+logged, or written into a report:
+
+- `SARVAM_API_KEY` — the model APIs (Saaras, Bulbul, Mayura, Document AI,
+  Sarvam 105B), sent as an `api-subscription-key` header.
+- `SARVAM_VOICE_AGENTS_API_KEY` — Voice Agents (the calls, campaigns,
+  recordings and analytics), sent as an `X-API-Key` header. A different key
+  from a different dashboard; `SARVAM_API_KEY` is used as a fallback when it is
+  unset. Sending the model key here is answered with
+  `401 "Invalid API key format."`.
 
 No ffmpeg is needed: `soundfile` bundles libsndfile, which reads WAV, FLAC,
 OGG, OPUS and MP3. For M4A, AMR or WMA, convert to WAV first.

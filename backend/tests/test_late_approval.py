@@ -42,7 +42,7 @@ from paathshaam.store import (
     reschedule_run,
     start_reading,
 )
-from paathshaam.voice_agent import VoiceAgentConfig
+from paathshaam.voice_agent import VoiceAgentConfig, VoiceAgentError
 from tests.test_voice_agent import FakeClient, FakeResponse
 
 # ---------------------------------------------------------------------------
@@ -432,3 +432,63 @@ def test_a_run_that_is_still_ahead_is_approved_without_any_question(
     assert response.status_code == 200
     assert "moved_to" not in response.json()
     assert fake_campaign.started_at == [ahead]
+
+
+# ---------------------------------------------------------------------------
+# A scheduler that fails leaves the run a draft.
+#
+# Found on the first real evening: Sarvam answered the campaign create with 401
+# and then with 500, and both times the run was left marked approved with no
+# campaign behind it.  Nothing would ever have called that class, and pressing
+# Approve again was refused as "already approved", so the teacher was stuck
+# with a run that could not be rescued from any screen.
+# ---------------------------------------------------------------------------
+
+
+class RefusingScheduler:
+    """A scheduler that fails the way Sarvam failed: after being asked."""
+
+    dials_at_the_planned_time = False
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    def schedule(self, connection, run, school_class, children) -> ScheduleResult:
+        self.asked += 1
+        raise VoiceAgentError(
+            "could not create tonight's campaign: apps.sarvam.ai returned "
+            "HTTP 500"
+        )
+
+
+def test_a_scheduler_that_fails_leaves_the_run_a_draft(db, class_id):
+    run_id = make_run(db, class_id, "2026-12-26T19:00")
+    scheduler = RefusingScheduler()
+
+    with pytest.raises(VoiceAgentError):
+        schedule_tonight(db, run_id, scheduler)
+
+    assert scheduler.asked == 1
+    run = get_run(db, run_id)
+    assert run.status == "draft"
+    assert not run.approved
+    assert run.approved_at is None
+
+
+def test_the_same_run_can_be_approved_again_once_sarvam_recovers(db, class_id):
+    """The point of the above: she presses Approve again and it works."""
+    run_id = make_run(db, class_id, "2026-12-26T19:00")
+
+    with pytest.raises(VoiceAgentError):
+        schedule_tonight(db, run_id, RefusingScheduler())
+
+    class WorkingScheduler:
+        dials_at_the_planned_time = False
+
+        def schedule(self, connection, run, school_class, children):
+            return ScheduleResult(run_id=run.id, mode="instant", scheduled=1)
+
+    result = schedule_tonight(db, run_id, WorkingScheduler())
+
+    assert result.scheduled == 1
+    assert get_run(db, run_id).approved

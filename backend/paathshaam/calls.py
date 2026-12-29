@@ -3,9 +3,11 @@
 The gate is the whole point of this module, and it is two locks, not one:
 
 1. **Nothing is scheduled until the teacher approves.**  :func:`schedule_tonight`
-   calls :func:`paathshaam.store.approve_run`, which refuses a run that is
-   already approved, so the button cannot place two rounds of calls to the same
-   families.
+   calls :func:`paathshaam.store.check_run_approvable`, which refuses a run that
+   is already approved, so the button cannot place two rounds of calls to the
+   same families.  The approval itself is written only once the scheduler has
+   succeeded: a run whose campaign Sarvam refused stays a draft she can approve
+   again, rather than sitting there marked approved with nothing behind it.
 2. **Only consented children are ever dialled.**  The list of numbers comes from
    :func:`paathshaam.store.children_to_call`, and every reading is opened
    through :func:`paathshaam.store.start_reading`, which checks consent again.
@@ -71,6 +73,7 @@ from .store import (
     SchoolClass,
     add_run_note,
     approve_run,
+    check_run_approvable,
     children_to_call,
     finish_run_if_complete,
     get_child,
@@ -82,6 +85,7 @@ from .store import (
     start_reading,
     stop_number,
 )
+from .transcript_reading import TRANSCRIPT_SOURCE, score_from_transcript
 from .voice_agent import (
     CallOutcome,
     VoiceAgentConfig,
@@ -519,10 +523,18 @@ def schedule_tonight(
             "yes on a consent call yet. Nothing was scheduled."
         )
 
-    # Refuses a second approval. Done before any call is placed.
-    run = approve_run(connection, run_id)
+    # Refuses a second approval, and an unconfirmed page. Checked before any
+    # call is placed, but **not** written yet: a scheduler that fails - Sarvam
+    # answering 401 or 500, the campaign never created - would otherwise leave
+    # a run marked approved with no campaign behind it, which nothing will ever
+    # call and which a second press is refused for. Proven on the first real
+    # evening: two failed approvals, two stuck runs cleared by hand.
+    run = check_run_approvable(connection, run_id)
 
     result = scheduler.schedule(connection, run, school_class, children)
+
+    # Only now has tonight really been scheduled.
+    run = approve_run(connection, run_id)
     if result.campaign_id:
         from .store import set_run_campaign
 
@@ -822,24 +834,47 @@ def score_and_save(
     config = config or ScoringConfig.from_env()
     work_dir = Path(tempfile.mkdtemp(prefix="paathshaam_reading_"))
     try:
-        recording = download_recording(
-            call_config, interaction_id, work_dir / "call_stereo.wav"
-        )
-        report, _channels = score_recording(
-            recording,
-            run.passage_text,
-            run.language_code,
-            config,
-            work_dir,
-            client=client,
-        )
+        source = "recording"
+        try:
+            recording = download_recording(
+                call_config, interaction_id, work_dir / "call_stereo.wav"
+            )
+            report, _channels = score_recording(
+                recording,
+                run.passage_text,
+                run.language_code,
+                config,
+                work_dir,
+                client=client,
+            )
+        except (VoiceAgentError, AudioError) as exc:
+            # No recording to be had.  The child may well have read the whole
+            # page - on the first real reading call they did, and Sarvam
+            # answered the download with 404 "No audio source found" - so the
+            # call's own transcript is scored instead rather than the evening
+            # being thrown away.  It is second best and labelled as such
+            # everywhere: see :mod:`paathshaam.transcript_reading`.
+            fallback = score_from_transcript(
+                fetch_transcript(call_config, interaction_id, client=client),
+                run.passage_text,
+                run.language_code,
+                config,
+            )
+            if fallback is None:
+                raise
+            report = fallback
+            source = TRANSCRIPT_SOURCE
+            report.notes.append(
+                f"there was no recording to score, so this reading was scored "
+                f"from the call's own transcript ({exc})"
+            )
         save_score(
             connection,
             reading_id,
             report,
             interaction_id=interaction_id,
             call_status=call_status,
-            source="recording",
+            source=source,
         )
         record_practice(
             connection,

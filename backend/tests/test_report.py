@@ -13,6 +13,7 @@ from paathshaam.models import ReadingReport, WordResult, WordStatus
 from paathshaam.report import (
     LISTEN_AGAIN,
     NEEDS_HELP,
+    COULD_NOT_SCORE,
     NOT_REACHED,
     ON_TRACK,
     WAITING,
@@ -139,9 +140,10 @@ def test_the_slowest_child_who_needs_help_is_at_the_top(db, run_id, config):
     assert rows[-1].status == ON_TRACK
 
 
-def test_the_five_statuses_sort_in_the_order_she_reads_them(db, run_id, config):
+def test_the_six_statuses_sort_in_the_order_she_reads_them(db, run_id, config):
     _, needs = _child(db, run_id, "Aarav")
     _, listen = _child(db, run_id, "Bela")
+    _, lost = _child(db, run_id, "Farida")
     _, quiet = _child(db, run_id, "Chetan")
     _, track = _child(db, run_id, "Diya")
     _waiting_child, _waiting = _child(db, run_id, "Esha")
@@ -149,6 +151,9 @@ def test_the_five_statuses_sort_in_the_order_she_reads_them(db, run_id, config):
     save_score(db, needs, _report(correct=10, wrong=6, wcpm=30.0, needs_help=True))
     # Over a third of the page unsure: not a verdict, whatever the speed says.
     save_score(db, listen, _report(correct=8, unsure=12, wcpm=70.0))
+    save_not_reached(
+        db, lost, reason="could not download the recording", call_status="connected"
+    )
     save_not_reached(db, quiet, reason="nobody answered", call_status="no_answer")
     save_score(db, track, _report(correct=20, wcpm=80.0))
 
@@ -157,11 +162,62 @@ def test_the_five_statuses_sort_in_the_order_she_reads_them(db, run_id, config):
     assert [row.status for row in rows] == [
         NEEDS_HELP,
         LISTEN_AGAIN,
+        COULD_NOT_SCORE,
         NOT_REACHED,
         ON_TRACK,
         WAITING,
     ]
     assert rows[-1].name == "Esha"
+
+
+# ---------------------------------------------------------------------------
+# A child who read is never told to have not picked up.
+#
+# The first real reading call: the child read the whole page, and Sarvam then
+# answered the recording download with 404.  Her list said "didn't pick up",
+# which would have sent her after a family who did everything asked of them.
+# ---------------------------------------------------------------------------
+
+
+def test_a_connected_call_that_could_not_be_scored_does_not_say_didnt_pick_up(
+    db, run_id, config
+):
+    _, reading = _child(db, run_id, "Aarav")
+    save_not_reached(
+        db,
+        reading,
+        reason=(
+            "the call connected but could not be scored: could not download "
+            "the recording for interaction 20261229/84a3742c"
+        ),
+        call_status="connected",
+    )
+
+    row = build_rows(db, run_id, config)[0]
+
+    assert row.status == COULD_NOT_SCORE
+    assert row.status != NOT_REACHED
+    assert "pick up" not in row.status
+    # The honest reason still travels with it.
+    assert "could not download" in row.note
+
+
+def test_a_call_nobody_answered_still_says_didnt_pick_up(db, run_id, config):
+    """The other half: a real no-answer must not be dressed up as our fault."""
+    _, reading = _child(db, run_id, "Aarav")
+    save_not_reached(db, reading, reason="nobody answered", call_status="no_answer")
+
+    assert build_rows(db, run_id, config)[0].status == NOT_REACHED
+
+
+def test_a_not_reached_call_with_no_call_status_says_didnt_pick_up(
+    db, run_id, config
+):
+    """An outcome that never said whether it connected is not claimed as read."""
+    _, reading = _child(db, run_id, "Aarav")
+    save_not_reached(db, reading, reason="the call could not be placed")
+
+    assert build_rows(db, run_id, config)[0].status == NOT_REACHED
 
 
 def test_a_page_the_app_would_not_judge_is_listen_again_not_a_score(db, run_id, config):
@@ -359,3 +415,35 @@ def test_a_word_to_practise_is_shown_as_printed_without_its_full_stop():
     assert printed_word("“बाग”") == "बाग"
     # A word that is nothing but punctuation is left alone rather than emptied.
     assert printed_word("।") == "।"
+
+
+# ---------------------------------------------------------------------------
+# A reading scored from the transcript says so on her page.
+# ---------------------------------------------------------------------------
+
+
+def test_a_transcript_scored_reading_is_labelled_lower_confidence(
+    db, run_id, config
+):
+    from paathshaam.transcript_reading import (
+        TRANSCRIPT_CONFIDENCE_NOTE,
+        TRANSCRIPT_SOURCE,
+    )
+
+    _, reading = _child(db, run_id, "Aarav")
+    save_score(db, reading, _report(correct=20, wcpm=70.0), source=TRANSCRIPT_SOURCE)
+
+    row = build_rows(db, run_id, config)[0]
+
+    assert row.source == TRANSCRIPT_SOURCE
+    assert row.confidence == TRANSCRIPT_CONFIDENCE_NOTE
+    assert row.to_dict()["confidence"] == TRANSCRIPT_CONFIDENCE_NOTE
+
+
+def test_a_recording_scored_reading_carries_no_such_warning(db, run_id, config):
+    _, reading = _child(db, run_id, "Aarav")
+    save_score(db, reading, _report(correct=20, wcpm=70.0), source="recording")
+
+    row = build_rows(db, run_id, config)[0]
+
+    assert row.confidence == ""
