@@ -46,6 +46,7 @@
   <dl class="facts">
     <div><dt>Need help</dt><dd id="f-help">—</dd></div>
     <div><dt>Listen again</dt><dd id="f-listen">—</dd></div>
+    <div><dt>Couldn't be scored</dt><dd id="f-lost">—</dd></div>
     <div><dt>Didn't pick up</dt><dd id="f-quiet">—</dd></div>
     <div><dt>On track</dt><dd id="f-track">—</dd></div>
     <div><dt>Help hasn't worked</dt><dd id="f-alerts">—</dd></div>
@@ -175,6 +176,18 @@ function reportRow(row) {
     real.className = 'pill demo';
     real.textContent = 'real reading, scored by Saaras';
     summary.appendChild(real);
+  }
+
+  /* A reading scored from the call's transcript because no recording could be
+     had. The numbers are real and worse: the words came from the call's
+     conversational ASR rather than Saaras in verbatim mode, the timings are
+     interpolated across each turn, and nothing measured how clear the line
+     was. She is told so next to the numbers, never only in a note. */
+  if (row.confidence) {
+    const warn = document.createElement('span');
+    warn.className = 'pill demo';
+    warn.textContent = row.confidence;
+    summary.appendChild(warn);
   }
 
   if (row.wcpm !== null && row.wcpm !== undefined) {
@@ -595,6 +608,8 @@ async function load() {
   const counts = report.counts;
   document.getElementById('f-help').textContent = counts['needs help'] ?? 0;
   document.getElementById('f-listen').textContent = counts['unsure, listen again'] ?? 0;
+  document.getElementById('f-lost').textContent =
+    counts['read, but could not be scored'] ?? 0;
   document.getElementById('f-quiet').textContent = counts["didn't pick up"] ?? 0;
   document.getElementById('f-track').textContent = counts['on track'] ?? 0;
   document.getElementById('f-alerts').textContent = (report.alerts || []).length;

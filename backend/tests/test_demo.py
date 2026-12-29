@@ -194,9 +194,15 @@ def test_an_unknown_child_still_gets_a_reader(config):
     assert reader.not_reached == ""
 
 
-@pytest.mark.parametrize("name", ["Aarav", "Diya", "Kabir", "Someone New"])
-def test_every_simulated_page_shows_the_unsure_rule_at_least_once(name, config):
-    """The fairness rule is the thing worth demonstrating, so it is always shown."""
+@pytest.mark.parametrize("name", ["Aarav", "Kabir", "Someone New"])
+def test_a_simulated_page_shows_the_unsure_rule_at_least_once(name, config):
+    """The fairness rule is the thing worth demonstrating, so it is always shown.
+
+    Every reader with an ``unsure_rate`` above zero is guaranteed at least one
+    unsure word.  Diya is the deliberate exception and has her own test below:
+    one page in the class with no grey on it is what tells a teacher that grey
+    means "not judged" rather than "normal".
+    """
     from paathshaam.models import WordStatus
 
     report = simulate_reading(PASSAGE, name, "hi-IN", config)
@@ -205,6 +211,30 @@ def test_every_simulated_page_shows_the_unsure_rule_at_least_once(name, config):
     unsure = [w for w in report.words if w.status is WordStatus.UNSURE]
     # An unsure word is never counted against the child, either way.
     assert all(w.similarity is not None and w.similarity < 0.85 for w in unsure)
+
+
+def test_the_class_as_a_whole_always_shows_the_unsure_rule(config):
+    """Whatever each child's page looks like, the class demonstrates the rule."""
+    pages = [
+        simulate_reading(PASSAGE, name, "hi-IN", config)
+        for name in ("Aarav", "Diya", "Kabir")
+    ]
+
+    assert sum(page.counts["unsure"] for page in pages) >= 1
+
+
+def test_diyas_page_is_the_clean_one_with_no_unsure_words(config):
+    """A good evening, so the teacher can see what one looks like.
+
+    She reads the page cleanly, a word or two gets away from her, and the app
+    judged every word on the page: green with a little red and no grey at all.
+    """
+    report = simulate_reading(PASSAGE, "Diya", "hi-IN", config)
+
+    assert report.counts["unsure"] == 0
+    assert report.counts["skipped"] == 0
+    assert 1 <= report.counts["wrong"] <= 2
+    assert not report.needs_help
 
 
 def test_the_guaranteed_unsure_word_is_never_taken_from_a_real_mistake(config):

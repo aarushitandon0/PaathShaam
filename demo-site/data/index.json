@@ -35,7 +35,7 @@
     "demo data: the two questions the call asks about page 115 are what Sarvam 105B actually wrote about it, saved from that one call and put back through the same six checks any model reply goes through. No model was called to build this demo.",
     "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
     "Aarav: simulated at 38 wcpm; practised “देखो”: still did not read it; practised “गेहूँ”: read it correctly this time; practised “बो”: read it correctly this time; the call practised “किसान”, “तो”, “गया”; the call asked 2 questions about page 115: not, not; the call opened by asking about page 115, read 3 evening(s) ago: not",
-    "Diya: simulated at 72 wcpm; the call practised “मेरी”; the call asked 2 questions about page 115: understood, understood; the call opened by asking about page 115, read 3 evening(s) ago: partly",
+    "Diya: simulated at 72 wcpm; practised “कहा”: still did not read it; practised “और”: read it correctly this time; the call practised “कहा”, “मेरी”; the call asked 2 questions about page 115: understood, understood; the call opened by asking about page 115, read 3 evening(s) ago: partly",
     "Kabir: simulated at 64 wcpm; practised “बार”: read it correctly this time; practised “देखो”: still did not read it; practised “मेरी”: read it correctly this time; the call practised “ने”, “भालू”, “देखो”; the call asked 2 questions about page 115: understood, unsure; the call opened by asking about page 115, read 3 evening(s) ago: partly",
     "Every reading on this list is simulated from the page itself and is labelled 'simulated'. Put a scored reading in samples/readings/ and run this again to include a real one."
   ],

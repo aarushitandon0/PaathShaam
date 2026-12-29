@@ -13,7 +13,7 @@
     "teacher_name": "Sunita madam"
   },
   "confirmed": true,
-  "confirmed_at": "2026-12-29T18:14:14",
+  "confirmed_at": "2026-12-29T20:56:21",
   "demo": true,
   "extracted_text": "अगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
   "not_called": [
@@ -77,9 +77,9 @@
     "campaign_id": null,
     "class_id": 1,
     "confirmed": true,
-    "confirmed_at": "2026-12-29T18:14:14",
+    "confirmed_at": "2026-12-29T20:56:21",
     "confirmed_by": 1,
-    "created_at": "2026-12-29T18:14:13",
+    "created_at": "2026-12-29T20:56:20",
     "demo": true,
     "extracted_text": "अगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
     "id": 1,
@@ -101,20 +101,20 @@
     {
       "class_id": 1,
       "consent": true,
-      "consent_at": "2026-12-29T18:14:13",
+      "consent_at": "2026-12-29T20:56:20",
       "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
       "id": 1,
       "language_code": "hi-IN",
       "may_be_called": true,
       "name": "Aarav",
-      "parent_phone_masked": "···0001",
+      "parent_phone_masked": "···3192",
       "stopped": false,
       "why_not_called": ""
     },
     {
       "class_id": 1,
       "consent": true,
-      "consent_at": "2026-12-29T18:14:13",
+      "consent_at": "2026-12-29T20:56:20",
       "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
       "id": 2,
       "language_code": "hi-IN",
@@ -127,7 +127,7 @@
     {
       "class_id": 1,
       "consent": true,
-      "consent_at": "2026-12-29T18:14:13",
+      "consent_at": "2026-12-29T20:56:20",
       "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
       "id": 3,
       "language_code": "hi-IN",

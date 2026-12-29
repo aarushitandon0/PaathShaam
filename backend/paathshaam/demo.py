@@ -121,7 +121,13 @@ class SimulatedReader:
 #: help, and one nobody answered.  The names are the seeded demo class's.
 SIMULATED_READERS: dict[str, SimulatedReader] = {
     "aarav": SimulatedReader(wcpm=38.0, wrong_rate=0.11, skip_rate=0.05, unsure_rate=0.06),
-    "diya": SimulatedReader(wcpm=72.0, wrong_rate=0.02, skip_rate=0.0, unsure_rate=0.03),
+    # The child who shows what a good evening looks like: she reads the page
+    # cleanly, a word or two gets away from her, and the app judged every word
+    # on the page.  Her ``unsure_rate`` is deliberately zero - the fairness rule
+    # is shown on Aarav's and Kabir's pages instead, and one page with no grey
+    # on it is what tells a teacher that grey means "not judged" rather than
+    # "normal".
+    "diya": SimulatedReader(wcpm=72.0, wrong_rate=0.055, skip_rate=0.0, unsure_rate=0.0),
     "kabir": SimulatedReader(wcpm=64.0, wrong_rate=0.05, skip_rate=0.02, unsure_rate=0.05),
     "meera": SimulatedReader(
         wcpm=0.0, wrong_rate=0.0, skip_rate=0.0, unsure_rate=0.0,

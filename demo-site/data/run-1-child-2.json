@@ -1,6 +1,8 @@
 {
-  "accuracy": 0.9833333333333333,
-  "alert_words": [],
+  "accuracy": 0.9672131147540983,
+  "alert_words": [
+    "कहा"
+  ],
   "child": {
     "id": 2,
     "name": "Diya"
@@ -9,15 +11,17 @@
     "correct": 59,
     "skipped": 0,
     "total": 61,
-    "unsure": 1,
-    "wrong": 1
+    "unsure": 0,
+    "wrong": 2
   },
   "demo": true,
   "improved_words": [
     "और",
+    "ऊपर",
+    "भालू",
     "ने",
-    "जड़ें",
-    "भालू"
+    "किसान",
+    "जड़ें"
   ],
   "not_understood_in_a_row": 0,
   "note": "",
@@ -26,6 +30,17 @@
   ],
   "practice_history": [
     {
+      "evenings": 2,
+      "improved": true,
+      "last_judged": "correct",
+      "outcomes": [
+        "correct",
+        "correct"
+      ],
+      "still_wrong": false,
+      "word": "और"
+    },
+    {
       "evenings": 1,
       "improved": true,
       "last_judged": "correct",
@@ -33,7 +48,17 @@
         "correct"
       ],
       "still_wrong": false,
-      "word": "और"
+      "word": "ऊपर"
+    },
+    {
+      "evenings": 1,
+      "improved": true,
+      "last_judged": "correct",
+      "outcomes": [
+        "correct"
+      ],
+      "still_wrong": false,
+      "word": "भालू"
     },
     {
       "evenings": 1,
@@ -53,7 +78,7 @@
         "correct"
       ],
       "still_wrong": false,
-      "word": "जड़ें"
+      "word": "किसान"
     },
     {
       "evenings": 1,
@@ -63,7 +88,17 @@
         "correct"
       ],
       "still_wrong": false,
-      "word": "भालू"
+      "word": "जड़ें"
+    },
+    {
+      "evenings": 2,
+      "improved": false,
+      "last_judged": "wrong",
+      "outcomes": [
+        "wrong"
+      ],
+      "still_wrong": true,
+      "word": "कहा"
     },
     {
       "evenings": 1,
@@ -76,9 +111,11 @@
   ],
   "practice_source": "simulated",
   "practice_words": [
+    "कहा",
     "मेरी"
   ],
   "practised_words": [
+    "कहा",
     "मेरी"
   ],
   "questions_skipped": "",
@@ -112,7 +149,7 @@
   "remembered_after_3_days": "partly",
   "run": {
     "approved": true,
-    "approved_at": "2026-12-29T18:14:14",
+    "approved_at": "2026-12-29T20:56:21",
     "book_id": "",
     "book_name": "Class 3 Hindi, Veena, Unit 4",
     "call_at": "2026-12-29T19:00",
@@ -120,9 +157,9 @@
     "campaign_id": null,
     "class_id": 1,
     "confirmed": true,
-    "confirmed_at": "2026-12-29T18:14:14",
+    "confirmed_at": "2026-12-29T20:56:21",
     "confirmed_by": 1,
-    "created_at": "2026-12-29T18:14:13",
+    "created_at": "2026-12-29T20:56:20",
     "demo": true,
     "extracted_text": "अगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
     "id": 1,
@@ -132,13 +169,13 @@
       "the cleanup dropped 6 of Document AI's 8 blocks before the child sees the page - the heading, the figure descriptions, the unit footer, the page number and the reprint line. The confirm screen shows all of them, kept and dropped alike.",
       "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
       "Aarav: simulated at 38 wcpm; practised “देखो”: still did not read it; practised “गेहूँ”: read it correctly this time; practised “बो”: read it correctly this time; the call practised “किसान”, “तो”, “गया”; the call asked 2 questions about page 115: not, not; the call opened by asking about page 115, read 3 evening(s) ago: not",
-      "Diya: simulated at 72 wcpm; the call practised “मेरी”; the call asked 2 questions about page 115: understood, understood; the call opened by asking about page 115, read 3 evening(s) ago: partly",
+      "Diya: simulated at 72 wcpm; practised “कहा”: still did not read it; practised “और”: read it correctly this time; the call practised “कहा”, “मेरी”; the call asked 2 questions about page 115: understood, understood; the call opened by asking about page 115, read 3 evening(s) ago: partly",
       "Kabir: simulated at 64 wcpm; practised “बार”: read it correctly this time; practised “देखो”: still did not read it; practised “मेरी”: read it correctly this time; the call practised “ने”, “भालू”, “देखो”; the call asked 2 questions about page 115: understood, unsure; the call opened by asking about page 115, read 3 evening(s) ago: partly"
     ],
     "page": 115,
     "passage_source": "upload",
     "passage_text": "किसान ने आलू बो दिए। उपज हुई तो भालू को पत्ते खाने को मिले। भालू चिढ़कर रह गया।\n\nअगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
-    "status": "done",
+    "status": "approved",
     "subject": "Hindi",
     "transcript": "",
     "upload_id": 1
@@ -351,11 +388,11 @@
       "word": "ने"
     },
     {
-      "heard": "कहा",
+      "heard": "कहौ",
       "index": 22,
-      "reason": "simulated: the child said this word",
-      "similarity": 1.0,
-      "status": "correct",
+      "reason": "simulated: the child said a different word",
+      "similarity": 0.45,
+      "status": "wrong",
       "word": "कहा,"
     },
     {
@@ -423,7 +460,7 @@
       "word": "उपज"
     },
     {
-      "heard": "मेाी",
+      "heard": "ईेरी",
       "index": 31,
       "reason": "simulated: the child said a different word",
       "similarity": 0.45,
@@ -455,11 +492,11 @@
       "word": "की"
     },
     {
-      "heard": "तुम्हाैी",
+      "heard": "तुम्हारी",
       "index": 35,
-      "reason": "simulated: too close to call, so never marked wrong",
-      "similarity": 0.72,
-      "status": "unsure",
+      "reason": "simulated: the child said this word",
+      "similarity": 1.0,
+      "status": "correct",
       "word": "तुम्हारी।”"
     },
     {

@@ -180,11 +180,182 @@ python scripts/make_synthetic_reading.py --budget 2   # one Bulbul call, one Saa
 
 ---
 
+## Testing on real calls
+
+On the evening of 29 December 2026 the whole loop was run against a real Sarvam
+number, on real phone calls, for the first time. **Every call was placed to the
+builder's own phone and to no other number.** No child was called, and every row
+those calls produced is stored and shown as a test reading by the builder. The
+page read was printed page 115 of **NCERT *Veena*, Class 3 Hindi**, Unit 4.
+
+### The consent call works
+
+Four consent calls were dialled. **Two recorded an explicit yes and set the
+flag; two recorded "no clear answer" and set nothing** - and both of those were
+right to refuse. On one the call was missed. On the other the parent answered
+"haan" to the agent's *"is this Aarav's parent?"* and rang off before the
+consent question itself; the extraction prompt says in so many words that a yes
+to a different question is not consent, and it answered `unclear` rather than
+banking a yes that had not been given. That is the DPDP safeguard behaving as
+designed, and it is the single most important thing the evening proved.
+
+A yes arrives as the agent's own `consent` output variable, never from the
+translated transcript, and only that value sets the flag.
+
+### The reading call connects, and the whole shape of it runs
+
+The reading call completed the entire conversation: handover to the child, the
+reading, praise by name, two words practised, both questions asked, the answer
+given warmly when the child did not know, and a clean goodbye through
+`end_interaction` at **147 seconds**, inside the seven-minute cap.
+
+### The agent was speaking its own stage directions, and that is fixed
+
+The first reading call exposed the worst fault of the evening. Committed version
+2 of the reading agent **said its own instructions out loud while the child was
+reading** - three turns of "(chup rahkar sunna)", *(listening silently)*, with
+real audio timestamps, in the middle of the page. The cause was the prompt's
+opening task list, written as bracketed items, which the model read as dialogue
+rather than as instruction.
+
+**Committed version 3 fixes it:** the task list is prose with no brackets, step 4
+says to produce no reply at all while the child reads and names the only three
+things that end the silence, and a rule now says anything in brackets is an
+instruction and never a line to speak. On the version 3 calls the spoken Hindi
+stage direction is gone.
+
+It is not wholly solved. Version 3 twice emitted its own reasoning as an English
+HTML comment instead - `<!-- The user is reading the passage. According to the
+instructions, I must remain completely silent... <interruption>` - for 0.9 and
+3.2 seconds. The leak changed shape rather than stopping, and a version 4 would
+have to address the general case rather than the Hindi phrasing.
+
+### The recordings came back empty, so scoring fell back to the transcript
+
+**Not one call produced a downloadable recording.** Every attempt answered
+
+```
+404 - No audio source found for interaction {interaction_id}
+```
+
+which is Sarvam's own message with its own placeholder left unformatted, and
+`audio_url` was `null` on every interaction, including ones over an hour old. So
+this is not a question of waiting for the stitched file to appear. Nothing in
+the agent config, the published schema or the MCP server exposes a recording or
+retention setting: `output_config` carries only `output_type` and
+`background_sound`. `agent/README.md` step 4 claims recordings need nothing
+switched on, and this evening contradicts that.
+
+So [`paathshaam.transcript_reading`](backend/paathshaam/transcript_reading.py)
+was written: when no recording can be had, the reading is scored from the call's
+own transcript in the call's own language, through the same aligner, the same
+thresholds and the same unsure rule. It is **labelled "scored from the
+transcript, lower confidence" on every screen it appears on**, because the words
+come from conversational ASR rather than Saaras in verbatim mode, the timings are
+interpolated across each turn rather than measured, and nothing heard the audio,
+so per-word clarity - the evidence the unsure rule leans on hardest - is simply
+absent. The recording stays the main path.
+
+One limit worth naming: the public Analytics transcripts endpoint returns only
+`turn_id`, `role`, `content` and `language_name`. **It carries no audio
+timestamps**, so through the app's own code path the words are scored and
+**words correct per minute comes back empty** rather than invented.
+
+### What the scored readings said
+
+| | First reading call (agent v2) | Completed reading call (agent v3) |
+|---|---|---|
+| Length | 91 s, cut off mid-call | **147 s, completed** |
+| Scored from | transcript | transcript |
+| Correct | 56 | 31 |
+| **Wrong** | **1** | **0** |
+| Unsure | 4 | 30 |
+| Words correct per minute | 74.7 | not measurable |
+
+The first call is the one with the useful word-level result: the page was read to
+the end, and of the mistakes planted in it **one was caught outright**.
+
+| Planted | Read as | Marked |
+|---|---|---|
+| **kheejhkar** | khinchkar | **wrong - caught** |
+| milin | mili | unsure |
+| jaden | jade | unsure |
+| gehun (twice) | gehun, written with anusvara | unsure |
+
+The three near-misses are nasalisation differences, as likely to be the line or
+the recogniser as the reader, and every one of them went to **unsure, never
+wrong**. On the completed call only about half the page reached the transcript
+and the last turn arrived garbled, and **every one of those words was marked
+unsure and not one was marked wrong**. That is the fairness rule this whole app
+turns on, holding on real audio: a child is never marked wrong on a word the app
+may have misheard.
+
+### The practice and the questions come back
+
+On the completed call the agent praised the child by name, then practised two
+words - *"chalo, ye shabd saath mein padhte hain. suno - u-pa-j. ab tum kaho."*
+and then *khee-jh* - one repeat each, stopping short of the cap of three,
+praising whatever came back and never saying a word was wrong.
+**`practised_words` arrived populated with both words**, which settles the open
+question about a free-text output variable's shape; the app accepts either a
+list or a comma-separated string.
+
+Both questions were asked, one at a time, and **both marks were made after the
+call against the original-language transcript, not from the agent's mid-call
+guess**:
+
+| Question | Answered | Mark | Reason shown to the teacher |
+|---|---|---|---|
+| what did the farmer sow next time | the farmer sowed potatoes | **not** | the answer did not carry what the page says |
+| why did the bear get only roots | the child said they did not know | **not** | the child said they did not know |
+
+When the child said they did not know, the call answered warmly and moved on, and
+never said an answer was wrong.
+
+### The campaign path is still not proven
+
+Every call this evening went out as **instant outbound**. Campaign creation was
+attempted twice and failed both times: once on authentication, and once with
+
+```
+500 Internal Server Error - Please try again later.
+```
+
+from `POST /scheduling/v1/.../campaigns`. No campaign was created, nothing
+dialled, and no credits were spent. `campaign.py` sends both documented
+spellings of `connection_configs` and falls back to trying each alone, but
+**only on a 422**, which the create-campaign page documents as its only error, so
+a 500 is not covered and the fallback never ran. Whether the dual-spelling body
+caused the 500 or Sarvam was simply unwell cannot be told from one response.
+**So a whole class in one evening remains unproven; one child at a time is
+proven.**
+
+### Two other things the evening settled
+
+**Voice Agents needs its own API key.** The model APIs (Saaras, Bulbul, Mayura,
+Document AI, 105B) take `SARVAM_API_KEY` as an `api-subscription-key` header;
+Voice Agents takes a **separate key** as `X-API-Key`. Sending the model key is
+answered with `401 "Invalid API key format."`, a complaint about the key's
+*shape* raised before the org is looked at, which reads like a malformed key
+rather than the wrong one of two. Both keys are now documented, and
+`SARVAM_VOICE_AGENTS_API_KEY` is what the calls use.
+
+**Language identification will take the call away from Hindi.** On one reading
+call the agent opened in Hindi, the tester said "Thanks, please stay on the line"
+in English, and Sarvam's language identification switched the rest of the call to
+English, including the instruction to read the page. The child never read, and
+the engine marked **nothing** wrong. Sarvam's own agents playbook warns of
+exactly this. The page a child must read is in one language, so for a reading
+call the detected-language list should be narrowed to that language alone; it has
+not been changed yet.
+
+---
+
 ## What is real and what is simulated
 
 Honestly, as of this commit.
 
-**Built and running against the live Sarvam APIs.** The scoring engine end to end — caller channel, 8 kHz conversion, Saaras batch in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch alignment, the unsure rule, words correct per minute. Sarvam 105B reading the teacher's sentence and writing the page's two questions. Document AI Parse on a real NCERT PDF, and Extract on a register photo with its per-field confidence. Instant outbound calls and campaigns, the webhook, and scoring each recording when it arrives. **837 unit tests run with no API key, no recording, no textbook PDF and no phone line.**
+**Built and running against the live Sarvam APIs.** The scoring engine end to end — caller channel, 8 kHz conversion, Saaras batch in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch alignment, the unsure rule, words correct per minute. Sarvam 105B reading the teacher's sentence and writing the page's two questions. Document AI Parse on a real NCERT PDF, and Extract on a register photo with its per-field confidence. Instant outbound calls and campaigns, the webhook, and scoring each recording when it arrives. **861 unit tests run with no API key, no recording, no textbook PDF and no phone line.**
 
 **Not yet proven:**
 
