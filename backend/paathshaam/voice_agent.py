@@ -37,6 +37,7 @@ Nothing here logs or returns the API key.
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -48,6 +49,8 @@ from .config import get_api_key, load_env
 
 #: Base URLs, per the Voice Agents API introduction.
 OUTBOUNDS_BASE_URL = "https://apps.sarvam.ai/api/outbounds"
+logger = logging.getLogger(__name__)
+
 ANALYTICS_BASE_URL = "https://apps.sarvam.ai/api/analytics"
 
 #: Seconds to wait on a Voice Agents call before giving up.
@@ -410,6 +413,64 @@ def download_recording(
         )
     destination.write_bytes(audio)
     return destination
+
+
+def fetch_transcript(
+    config: VoiceAgentConfig,
+    interaction_id: str,
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    client: Any | None = None,
+) -> list[dict[str, Any]]:
+    """The turn-by-turn transcript of one call, **in the call's own language**.
+
+        GET /api/analytics/v1/{org_id}/{workspace_id}/{app_id}
+            /transcripts/{interaction_id}
+
+    https://docs.sarvam.ai/voice-agents/api/analytics/transcripts
+
+    The response is ``{"interaction_id", "messages": [{turn_id, role, content,
+    language_name}]}``, and ``content`` is what was actually said rather than a
+    translation of it.  That matters: the webhook payload's own
+    ``interaction_transcript`` carries ``en_text``, an English translation, and
+    an answer in English cannot be compared with an expected answer in Hindi.
+    This endpoint is the one place the original words are published, which is
+    what :mod:`paathshaam.comprehension` marks the answers against.
+
+    The docs warn that this endpoint spells the agent's role ``assistant``
+    where the rest of the API spells it ``agent``; both are handled downstream.
+
+    A failure comes back as an empty list rather than an exception: a transcript
+    that could not be fetched must never stop a reading being scored, and an
+    unmarked question is *unsure*, which costs the child nothing.
+    """
+    encoded = quote(interaction_id, safe="")
+    url = (
+        f"{ANALYTICS_BASE_URL}/v1/{config.org_id}/{config.workspace_id}"
+        f"/{config.app_id}/transcripts/{encoded}"
+    )
+
+    owns_client = client is None
+    http = client or _client(timeout_seconds)
+    try:
+        response = http.get(url)
+        response.raise_for_status()
+        payload = response.json()
+    except Exception as exc:  # noqa: BLE001 - never fail a scoring over this
+        logger.info(
+            "could not fetch the transcript for interaction %s: %s",
+            interaction_id,
+            _describe_http_error(exc),
+        )
+        return []
+    finally:
+        if owns_client:
+            http.close()
+
+    messages = payload.get("messages") if isinstance(payload, dict) else None
+    if not isinstance(messages, list):
+        return []
+    return [message for message in messages if isinstance(message, dict)]
 
 
 def find_interaction_for_attempt(

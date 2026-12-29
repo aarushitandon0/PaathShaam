@@ -34,6 +34,21 @@ whole feature:
   practised it on at least ``practice_alert_evenings`` separate evenings.  This
   is the only one that asks anything of her, and it only appears once the help
   has had its chances (:mod:`paathshaam.followup`).
+
+And since the call started asking whether any of the page reached the child,
+every row carries two more, which are the other half of reading more and
+remembering it:
+
+* **understood today** - what the child made of the two questions the call asked
+  about tonight's page: understood, partly, not, unsure, or skipped for time.
+* **remembered yesterday** - what they made of the same story asked about again
+  a day later, and again three evenings later, so she can see whether it stuck
+  after a few days rather than only overnight.
+
+Both are *unsure* rather than *not* whenever the app could not hear the answer,
+which is the same rule every other number on this page follows, and both reach
+her morning alerts only after **two evenings in a row** she could actually judge
+(:mod:`paathshaam.comprehension`).
 """
 
 from __future__ import annotations
@@ -44,6 +59,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
+from .comprehension import UnderstandingSummary, understanding_summary
 from .config import ScoringConfig
 from .followup import PracticeSummary, practice_summary
 from .store import (
@@ -96,6 +112,10 @@ class ChildRow:
     reading_id: int | None = None
     #: What the call practised with this child, and whether it worked.
     practice: PracticeSummary = field(default_factory=PracticeSummary)
+    #: What the child made of the questions, tonight's and the recalls.
+    understanding: UnderstandingSummary = field(
+        default_factory=UnderstandingSummary
+    )
 
     @property
     def unsure_share(self) -> float:
@@ -118,6 +138,7 @@ class ChildRow:
             "reading_id": self.reading_id,
             "needs_help_first": self.status in (NEEDS_HELP, LISTEN_AGAIN),
             **self.practice.to_dict(),
+            **self.understanding.to_dict(),
         }
 
 
@@ -213,6 +234,12 @@ def build_rows(
         )
         rows.append(
             ChildRow(
+                understanding=understanding_summary(
+                    connection,
+                    child_id=int(row["child_id"]),
+                    reading_id=reading_id,
+                    config=config,
+                ),
                 practice=practice_summary(
                     connection,
                     child_id=int(row["child_id"]),
@@ -274,6 +301,25 @@ def morning_report(
             if row.practice.alerts
         ],
         "practice_alert_evenings": config.practice_alert_evenings,
+        # The children the reading itself is not reaching: two evenings in a row
+        # where the app could judge the answers and the story did not land. The
+        # second thing on this page that asks her to do something, and like the
+        # first it waits until the call has had its chances.
+        "understanding_alerts": [
+            {
+                "child_id": row.child_id,
+                "name": row.name,
+                "evenings": row.understanding.not_understood_in_a_row,
+                "questions": [
+                    question.to_dict()
+                    for question in row.understanding.today
+                    if question.mark == "not"
+                ],
+            }
+            for row in rows
+            if row.understanding.alert
+        ],
+        "understanding_alert_evenings": config.understanding_alert_evenings,
     }
 
 
@@ -353,6 +399,9 @@ def child_detail(
         "words": words,
         "practice_words": practice_words(word_rows(connection, reading_id)),
         **practice_summary(
+            connection, child_id=child_id, reading_id=reading_id, config=config
+        ).to_dict(),
+        **understanding_summary(
             connection, child_id=child_id, reading_id=reading_id, config=config
         ).to_dict(),
     }

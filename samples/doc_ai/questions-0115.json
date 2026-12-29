@@ -1,0 +1,34 @@
+{
+  "_comment": [
+    "DEMO DATA. The two questions Sarvam 105B actually wrote about printed",
+    "page 115, from the text the teacher confirmed, saved from that one real",
+    "call so the static demo can show them without spending another.",
+    "",
+    "They went through paathshaam.questions.check_questions unchanged - the",
+    "same six checks any model reply goes through - and the demo puts them",
+    "through it again when it builds, so a question that would now be",
+    "refused would fail the export rather than reach the demo."
+  ],
+  "printed_page": 115,
+  "language_code": "hi-IN",
+  "model": "sarvam-105b",
+  "questions": [
+    {
+      "kind": "what_happened",
+      "question": "अगली बार किसान ने क्या बोया?",
+      "expected_answer": "गेहूँ",
+      "key_points": [
+        "गेहूँ"
+      ]
+    },
+    {
+      "kind": "why",
+      "question": "भालू को केवल जड़ें क्यों मिलीं?",
+      "expected_answer": "गेहूँ बोया",
+      "key_points": [
+        "गेहूँ",
+        "जड़ें"
+      ]
+    }
+  ]
+}

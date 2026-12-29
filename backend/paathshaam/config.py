@@ -207,6 +207,45 @@ class ScoringConfig:
     #: bleeding across the channels, not a turn.
     practice_min_agent_speech_seconds: float = 0.4
 
+    # ---- Did the child understand it, and do they still remember it? -------
+    #: How many questions the call asks about tonight's page.  Two: one "what
+    #: happened" and one "why", which is as much as fits in the minute and a
+    #: half left at the end of a call a child has already read a page into.
+    questions_per_page: int = 2
+    #: The longest a question may be, in words.  A Class 3 child cannot hold a
+    #: long question in their head while thinking about the answer.
+    max_question_words: int = 14
+    #: The longest an expected answer may be, in words.  It is one line for the
+    #: teacher to read and for the marker to compare against, not a paragraph.
+    max_answer_words: int = 20
+    #: Share of the expected answer's content words that have to turn up in what
+    #: the child said for the answer to be marked *understood*.
+    understood_share: float = 0.60
+    #: Share above which the answer is *partly* understood rather than *not*.
+    #: Below it, and only when there was something to judge, the mark is "not".
+    partly_share: float = 0.25
+    #: The fewest content words an answer must have before "not" is even
+    #: possible.  A one-word grunt is not evidence that a child did not follow
+    #: the story, so it is *unsure* - the same rule the per-word scoring uses.
+    min_answer_words_to_judge: int = 2
+    #: How long the whole call may run, in seconds.  Seven minutes, the same
+    #: number ``agent/reading_agent.yaml`` sets as the maximum call length.
+    max_call_seconds: float = 420.0
+    #: The questions are skipped when fewer than this many seconds of the call
+    #: are left after the practice.  Ninety seconds is two questions asked
+    #: kindly, with a wait for each answer and room to say the answer warmly if
+    #: the child does not know it.  Less than that is a question the child is
+    #: cut off in the middle of, which is worse than no question.
+    min_question_seconds: float = 90.0
+    #: The evenings a story is asked about again, counted from the evening it
+    #: was read.  One day to see whether it stuck overnight, three to see
+    #: whether it stuck at all.
+    recall_after_days: tuple[int, ...] = (1, 3)
+    #: How many evenings in a row a child must fail to understand before the
+    #: morning list says so.  Two: one evening is a tired child, two is a story
+    #: the reading is not reaching.
+    understanding_alert_evenings: int = 2
+
     @classmethod
     def from_env(cls) -> "ScoringConfig":
         """Build a config, letting ``PAATHSHAAM_*`` environment variables override."""
@@ -293,6 +332,22 @@ class ScoringConfig:
                 "PAATHSHAAM_PRACTICE_MIN_AGENT_SPEECH_SECONDS",
                 cls.practice_min_agent_speech_seconds,
             ),
+            understood_share=_env_float(
+                "PAATHSHAAM_UNDERSTOOD_SHARE", cls.understood_share
+            ),
+            partly_share=_env_float("PAATHSHAAM_PARTLY_SHARE", cls.partly_share),
+            min_question_seconds=_env_float(
+                "PAATHSHAAM_MIN_QUESTION_SECONDS", cls.min_question_seconds
+            ),
+            max_call_seconds=_env_float(
+                "PAATHSHAAM_MAX_CALL_SECONDS", cls.max_call_seconds
+            ),
+            understanding_alert_evenings=int(
+                _env_float(
+                    "PAATHSHAAM_UNDERSTANDING_ALERT_EVENINGS",
+                    cls.understanding_alert_evenings,
+                )
+            ),
         )
 
     def __post_init__(self) -> None:
@@ -341,6 +396,34 @@ class ScoringConfig:
             raise ValueError("practice_min_reading_gap_seconds must be above 0")
         if self.practice_min_agent_speech_seconds <= 0:
             raise ValueError("practice_min_agent_speech_seconds must be above 0")
+        if not 0.0 <= self.partly_share <= self.understood_share <= 1.0:
+            raise ValueError(
+                "shares must satisfy 0 <= partly_share <= understood_share <= 1"
+            )
+        if self.questions_per_page < 0:
+            raise ValueError("questions_per_page cannot be negative")
+        if self.max_question_words < 3 or self.max_answer_words < 1:
+            raise ValueError(
+                "a question needs at least three words and an answer at least one"
+            )
+        if self.min_answer_words_to_judge < 1:
+            raise ValueError(
+                "min_answer_words_to_judge must be at least 1: an empty answer "
+                "is never evidence that a child did not understand"
+            )
+        if self.min_question_seconds <= 0 or self.max_call_seconds <= 0:
+            raise ValueError("the call and question budgets must be above 0")
+        if self.min_question_seconds >= self.max_call_seconds:
+            raise ValueError(
+                "min_question_seconds must leave room inside max_call_seconds"
+            )
+        if not self.recall_after_days or any(d < 1 for d in self.recall_after_days):
+            raise ValueError("recall_after_days must be whole days of 1 or more")
+        if self.understanding_alert_evenings < 1:
+            raise ValueError(
+                "understanding_alert_evenings must be at least 1: a child who "
+                "has never been asked cannot have failed to understand"
+            )
         if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", self.default_call_time):
             raise ValueError(
                 f"default_call_time must be a 24-hour HH:MM time, got "

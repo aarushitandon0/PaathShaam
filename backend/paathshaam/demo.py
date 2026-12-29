@@ -33,19 +33,28 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .comprehension import recall_for_child
 from .config import REPO_ROOT, ScoringConfig, load_env
 from .followup import record_practice_outcomes, record_practised_words
 from .models import ReadingReport, WordResult, WordStatus
 from .normalize import normalize_word, split_words
 from .practice import words_worth_practising
 from .store import (
+    ASKED_TODAY,
+    MARK_SOURCE_SIMULATED,
+    NOT_UNDERSTOOD,
+    PARTLY,
     PRACTICE_SOURCE_SIMULATED,
     PRACTICE_SOURCE_SYNTHETIC,
+    UNDERSTANDING_UNSURE,
+    UNDERSTOOD,
     Child,
     Run,
     SchoolClass,
     finish_run_if_complete,
+    question_rows,
     save_not_reached,
+    save_question_result,
     save_score,
     start_reading,
 )
@@ -158,6 +167,126 @@ def practise_after_demo_reading(
         notes.append(
             "the call practised " + ", ".join(f"“{w}”" for w in words)
         )
+    return notes
+
+
+#: How each made-up child answers the questions, when there is no call and no
+#: child to answer them.  One for each simulated reader, chosen to show the
+#: teacher's page doing all four things at once: a child who followed the story,
+#: one who got half of it, one the app would not judge, and - on two evenings
+#: running - one the reading is not reaching at all.
+#:
+#: Every row these produce is stored with the mark source ``simulated`` and is
+#: labelled on every screen it appears on.  No child answered any of them.
+SIMULATED_ANSWERS: dict[str, tuple[str, ...]] = {
+    # The child the morning list exists for. He reads slowly *and* the story is
+    # not reaching him, two evenings running, which is the one thing on that
+    # page that asks the teacher to do something she would not otherwise know
+    # to do.
+    "aarav": (NOT_UNDERSTOOD, NOT_UNDERSTOOD),
+    "diya": (UNDERSTOOD, UNDERSTOOD),
+    # One understood and one the app would not judge, which is understood: an
+    # unsure answer is passed over, never counted against a child.
+    "kabir": (UNDERSTOOD, UNDERSTANDING_UNSURE),
+    "meera": (),
+}
+
+#: Anybody not in that table answers like this.
+DEFAULT_ANSWERS = (UNDERSTOOD, PARTLY)
+
+#: The one line the teacher reads under each simulated mark.  Nothing a child
+#: said, because no child said anything: these say what the mark means.
+SIMULATED_REASONS = {
+    UNDERSTOOD: "simulated: the answer carried what the page says",
+    PARTLY: "simulated: part of the answer came through",
+    NOT_UNDERSTOOD: "simulated: the answer did not carry what the page says",
+    UNDERSTANDING_UNSURE: (
+        "simulated: the answer was too unclear to judge, so it is not counted "
+        "as a wrong answer"
+    ),
+}
+
+
+def answers_for(child_name: str) -> tuple[str, ...]:
+    return SIMULATED_ANSWERS.get(child_name.strip().lower(), DEFAULT_ANSWERS)
+
+
+def answer_after_demo_reading(
+    connection: sqlite3.Connection,
+    reading_id: int,
+    run: Run,
+    child: Child,
+    config: ScoringConfig,
+) -> list[str]:
+    """Stand in for the questions at the end of a demo call.
+
+    On a real call the agent asks tonight's two questions, the child answers, and
+    the answers are marked after the call against the transcript.  There is no
+    agent and no child in demo mode, so the marks are made up per child from
+    :data:`SIMULATED_ANSWERS` - and every one of them is stored as
+    ``simulated``, so no screen can show a made-up mark as something a child
+    answered.
+
+    The recall question is included exactly as a real call would include it: if
+    this child read a page with questions on it one or three evenings ago, the
+    demo opens by asking about that story too, and the mark goes on the same
+    row the teacher's page reads "remembered yesterday" off.
+    """
+    rows = question_rows(connection, run.id)
+    if not rows:
+        return []
+
+    marks = answers_for(child.name)
+    if not marks:
+        return []
+
+    notes: list[str] = []
+    for position, row in enumerate(rows):
+        mark = marks[position % len(marks)]
+        save_question_result(
+            connection,
+            reading_id=reading_id,
+            question_id=int(row["id"]),
+            mark=mark,
+            reason=SIMULATED_REASONS[mark],
+            asked_on=ASKED_TODAY,
+            source=MARK_SOURCE_SIMULATED,
+        )
+    notes.append(
+        "the call asked "
+        f"{len(rows)} questions about page {run.page}: "
+        + ", ".join(marks[position % len(marks)] for position in range(len(rows)))
+    )
+
+    recall = recall_for_child(
+        connection, child_id=child.id, run_id=run.id, config=config
+    )
+    if recall is not None:
+        pick, _question = recall
+        recall_rows = question_rows(connection, pick.run_id)
+        if recall_rows:
+            # A story is remembered a shade less well than it was understood on
+            # the night, which is what a demo of spaced recall has to be able to
+            # show: the point of asking again is that some of it fades.
+            faded = {
+                UNDERSTOOD: UNDERSTOOD if pick.days_ago == 1 else PARTLY,
+                PARTLY: PARTLY if pick.days_ago == 1 else NOT_UNDERSTOOD,
+                NOT_UNDERSTOOD: NOT_UNDERSTOOD,
+                UNDERSTANDING_UNSURE: UNDERSTANDING_UNSURE,
+            }[marks[0]]
+            save_question_result(
+                connection,
+                reading_id=reading_id,
+                question_id=int(recall_rows[0]["id"]),
+                mark=faded,
+                reason=SIMULATED_REASONS[faded],
+                asked_on=pick.asked_on,
+                source=MARK_SOURCE_SIMULATED,
+            )
+            notes.append(
+                f"the call opened by asking about page {pick.page}, read "
+                f"{pick.days_ago} evening(s) ago: {faded}"
+            )
     return notes
 
 
@@ -394,7 +523,7 @@ class DemoScheduler:
             return f"{child.name}: no reading row to fill in"
         reading_id = int(row["id"])
 
-        synthetic = self._synthetic_reading(connection, child, reading_id)
+        synthetic = self._synthetic_reading(connection, run, child, reading_id)
         if synthetic is not None:
             return synthetic
 
@@ -431,11 +560,15 @@ class DemoScheduler:
         practised = practise_after_demo_reading(
             connection, reading_id, report, self.config
         )
+        asked = answer_after_demo_reading(
+            connection, reading_id, run, child, self.config
+        )
         said = f"{child.name}: simulated at {report.wcpm:.0f} wcpm"
-        return "; ".join([said, *practised]) if practised else said
+        extra = [*practised, *asked]
+        return "; ".join([said, *extra]) if extra else said
 
     def _synthetic_reading(
-        self, connection: sqlite3.Connection, child: Child, reading_id: int
+        self, connection: sqlite3.Connection, run: Run, child: Child, reading_id: int
     ) -> str | None:
         """Put the labelled synthetic test reading on one child's row.
 
@@ -454,6 +587,7 @@ class DemoScheduler:
             SOURCE_SYNTHETIC,
             SYNTHETIC_LABEL,
             SYNTHETIC_FOR_CHILD,
+            SYNTHETIC_PASSAGE,
             SYNTHETIC_WAV,
             load_cached_report,
         )
@@ -462,6 +596,16 @@ class DemoScheduler:
             return None
         if not SYNTHETIC_WAV.exists():
             return None
+        # It is a reading of one particular page, word for word. On a run of any
+        # other page its words would sit under the wrong heading and the morning
+        # list would be showing a reading of a page nobody read, so this child
+        # falls through to a simulated reading of tonight's own page instead.
+        if SYNTHETIC_PASSAGE.exists():
+            printed = SYNTHETIC_PASSAGE.read_text(encoding="utf-8").strip()
+            if normalize_word(printed[:40]) != normalize_word(
+                run.passage_text.strip()[:40]
+            ):
+                return None
         payload = load_cached_report()
         if payload is None:
             return None
@@ -491,6 +635,7 @@ class DemoScheduler:
             self.config,
             source=PRACTICE_SOURCE_SYNTHETIC,
         )
+        answer_after_demo_reading(connection, reading_id, run, child, self.config)
         wcpm = "no timing" if report.wcpm is None else f"{report.wcpm:.0f} wcpm"
         return f"{child.name}: {SYNTHETIC_LABEL}, {wcpm}"
 
@@ -531,6 +676,9 @@ class DemoScheduler:
             )
             practise_after_demo_reading(
                 connection, reading_id, report, self.config
+            )
+            answer_after_demo_reading(
+                connection, reading_id, run, child, self.config
             )
             wcpm = "no timing" if report.wcpm is None else f"{report.wcpm:.0f} wcpm"
             return f"{child.name}: scored from {recording.name}, {wcpm}"

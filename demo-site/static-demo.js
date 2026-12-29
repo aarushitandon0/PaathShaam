@@ -112,6 +112,8 @@ window.PAATHSHAAM_APP_URL = 'app.html';
     [/^\/api\/runs\/(\d+)\/report$/, (m) => `run-${m[1]}-report.json`],
     [/^\/api\/runs\/(\d+)\/children\/(\d+)$/, (m) => `run-${m[1]}-child-${m[2]}.json`],
     [/^\/api\/runs\/(\d+)$/, (m) => `run-${m[1]}.json`],
+    [/^\/api\/books\/(\d+)\/page-view$/, () => 'page-blocks.json'],
+    [/^\/api\/runs\/(\d+)\/page-view$/, () => 'page-blocks.json'],
   ];
 
   function fileFor(pathname) {
@@ -134,6 +136,16 @@ window.PAATHSHAAM_APP_URL = 'app.html';
 
     const auth = answerAuth(url.pathname, method, init);
     if (auth) { return auth; }
+
+    /* Two POSTs the demo answers rather than refuses, because refusing them
+       would stop the walk-through at the step it is there to show. Neither
+       writes anything: the reply is the data already in `data/`. */
+    if (method === 'POST' && /^\/api\/runs\/\d+\/confirm$/.test(url.pathname)) {
+      return realFetch('data/confirm-reply.json', { cache: 'no-cache' });
+    }
+    if (method === 'POST' && /^\/api\/runs\/\d+\/questions$/.test(url.pathname)) {
+      return realFetch('data/questions-reply.json', { cache: 'no-cache' });
+    }
 
     const file = fileFor(url.pathname);
     if (method !== 'GET' || !file) {
@@ -188,8 +200,12 @@ window.PAATHSHAAM_APP_URL = 'app.html';
       + 'text so you can check every word before anything is called. This '
       + 'demo shows one page that was already read.',
       `confirm.html?run=${RUN}`, 'See the page that was read'],
-    ['#confirm', 'In the real app this records that you have read this page, '
-      + 'and only then can the calls be scheduled. This demo changes no data.',
+    ['#save-questions', 'In the real app what you save here is what the call '
+      + 'asks and what each answer is marked against. This demo changes no '
+      + 'data.', `approve.html?run=${RUN}`, 'See who would be called'],
+    ['#skip-questions', 'In the real app this is a real answer: the call then '
+      + 'reads the page and practises the hard words without asking about it. '
+      + 'This demo changes no data.',
       `approve.html?run=${RUN}`, 'See who would be called'],
     ['#save-profile', 'In the real app this saves your name and your school, '
       + 'which are what the call says out loud on every evening. This demo '
@@ -241,6 +257,103 @@ window.PAATHSHAAM_APP_URL = 'app.html';
     if (inside) { host.appendChild(note); } else { host.after(note); }
   }
 
+  /* ---------------------------------------------------------------- */
+  /* The sign-in: the demo login, printed where a judge will see it.    */
+  /* ---------------------------------------------------------------- */
+
+  function showTheDemoLogin() {
+    const banner = document.getElementById('demo-login-banner');
+    if (!banner || banner.querySelector('.demo-site-login')) { return; }
+
+    const box = document.createElement('p');
+    box.className = 'demo-site-login';
+    box.innerHTML =
+      '<strong>Demo login</strong> — this is a demo account on a demo '
+      + 'site, and this password is public on purpose. Never type a real '
+      + 'password into it.<br>'
+      + '<code>' + DEMO_EMAIL + '</code> &nbsp; <code>' + DEMO_PASSWORD
+      + '</code>';
+    banner.querySelector('div').appendChild(box);
+
+    /* Filled in for them, so the first thing a judge has to do is press one
+       button rather than copy two strings. */
+    const email = document.getElementById('email');
+    const password = document.getElementById('password');
+    if (email && !email.value) { email.value = DEMO_EMAIL; }
+    if (password && !password.value) { password.value = DEMO_PASSWORD; }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* The confirm screen: what Document AI read, where the page goes.    */
+  /* ---------------------------------------------------------------- */
+
+  const TAGS = {
+    'page-number': 'page number',
+    'page_number': 'page number',
+  };
+
+  async function showTheBlocks() {
+    const holder = document.getElementById('page-image');
+    if (!holder || holder.dataset.demoFilled) { return; }
+    holder.dataset.demoFilled = '1';
+
+    let parse;
+    try {
+      const answer = await realFetch('data/page-blocks.json', { cache: 'no-cache' });
+      parse = await answer.json();
+    } catch (err) { return; }
+
+    const box = document.createElement('div');
+    box.className = 'demo-site-blocks';
+
+    const head = document.createElement('p');
+    head.className = 'demo-site-note';
+    head.textContent = parse.note;
+    box.appendChild(head);
+
+    const what = document.createElement('p');
+    what.className = 'muted';
+    what.textContent =
+      `${parse.doc_ai_model} read page ${parse.printed_page} of `
+      + `"${parse.book_name}" as ${parse.blocks.length} blocks, in this order.`;
+    box.appendChild(what);
+
+    const list = document.createElement('ol');
+    list.className = 'demo-site-block-list';
+    parse.blocks.forEach((block) => {
+      const item = document.createElement('li');
+      item.dataset.kept = block.kept ? 'yes' : 'no';
+
+      const tag = document.createElement('span');
+      tag.className = 'pill';
+      tag.textContent = TAGS[block.layout_tag] || block.layout_tag;
+      item.appendChild(tag);
+
+      const verdict = document.createElement('span');
+      verdict.className = 'muted';
+      verdict.textContent = block.kept
+        ? 'read to the child'
+        : `dropped — ${block.dropped_because || 'not part of the passage'}`;
+      item.appendChild(verdict);
+
+      const text = document.createElement('p');
+      text.textContent = block.text;
+      item.appendChild(text);
+
+      list.appendChild(item);
+    });
+    box.appendChild(list);
+
+    /* The <object> never loads here - there is no server behind its data
+       attribute - so it is replaced outright rather than left to fall back. */
+    holder.replaceWith(box);
+  }
+
+  function fillInTheDemoScreens() {
+    showTheDemoLogin();
+    showTheBlocks();
+  }
+
   /* The class list disables its consent buttons when the server says it
    * cannot place a call, and a disabled button fires no click, so it could
    * never explain itself.  Here they are switched back on - they still do
@@ -256,12 +369,17 @@ window.PAATHSHAAM_APP_URL = 'app.html';
     }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', wakeButtons);
-  } else {
+  function onEveryRedraw() {
     wakeButtons();
+    fillInTheDemoScreens();
   }
-  new MutationObserver(wakeButtons).observe(document.documentElement, {
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', onEveryRedraw);
+  } else {
+    onEveryRedraw();
+  }
+  new MutationObserver(onEveryRedraw).observe(document.documentElement, {
     childList: true, subtree: true, attributes: true,
     attributeFilter: ['disabled'],
   });

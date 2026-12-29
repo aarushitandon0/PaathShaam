@@ -42,6 +42,7 @@ from typing import Any
 
 from .audio import AudioError, extract_caller_channel
 from .call_webhook import WEBHOOK_PATH, WebhookInbox, build_app
+from .calls import QUESTION_VARIABLES
 from .config import MissingAPIKey, ScoringConfig
 from .sarvam_client import SarvamCallFailed
 from .score import _enable_ansi_and_utf8, _legend, render_passage, render_summary
@@ -100,6 +101,7 @@ def build_agent_variables(
     page: str | None,
     passage_id: str,
     passage_text: str = "",
+    questions: list[Any] | None = None,
 ) -> dict[str, str]:
     """The per-call detail the agent's prompt reads out.
 
@@ -111,6 +113,13 @@ def build_agent_variables(
     the hard words with the child after the reading.  It is left out when it is
     empty, for the same reason: an agent handed an empty page has nothing to
     compare and its own default says so.
+
+    `questions` are the two questions about the page, which the agent asks after
+    the practice.  Same rule again: a question that is not given is not sent, so
+    the agent skips that part of the call rather than asking a blank question.
+    A single test call has no recall question - there is no earlier evening
+    behind it - so `recall_question` is never sent from here; the teacher's own
+    runs send it through :func:`paathshaam.calls.agent_variables_for`.
     """
     variables = {
         "child_name": child_name,
@@ -122,6 +131,15 @@ def build_agent_variables(
         variables["page"] = page
     if passage_text:
         variables["passage_text"] = passage_text
+    for index, question in enumerate(questions or []):
+        if index >= len(QUESTION_VARIABLES):
+            break
+        asked, answer = QUESTION_VARIABLES[index]
+        text = str(getattr(question, "question", "") or "").strip()
+        expected = str(getattr(question, "expected_answer", "") or "").strip()
+        if text and expected:
+            variables[asked] = text
+            variables[answer] = expected
     return variables
 
 

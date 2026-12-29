@@ -243,6 +243,73 @@ CREATE TABLE IF NOT EXISTS practised_words (
     UNIQUE (reading_id, normalized)
 );
 
+-- The two questions one evening's page is asked about, written by Sarvam 105B
+-- from the text the teacher confirmed and then corrected by her on the confirm
+-- screen.  One row per question per run, in the order the call asks them.
+--
+-- These are never written from unconfirmed text: `save_run_questions` refuses a
+-- run no teacher has confirmed, for the same reason `approve_run` does.  A
+-- question is read to a child and marked, so it is held to the same rule the
+-- passage is.
+--
+-- Nothing a child said is here.  `expected_answer` and `key_points` are the
+-- page's own words.
+CREATE TABLE IF NOT EXISTS run_questions (
+    id              INTEGER PRIMARY KEY,
+    run_id          INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    -- 0 for the first question asked, 1 for the second.
+    position        INTEGER NOT NULL,
+    -- 'what_happened' or 'why'.
+    kind            TEXT NOT NULL,
+    question        TEXT NOT NULL,
+    expected_answer TEXT NOT NULL,
+    -- The few words the answer turns on, as a JSON list of the page's own words.
+    key_points_json TEXT NOT NULL DEFAULT '[]',
+    -- 'model' for what Sarvam 105B wrote, 'teacher' once she has corrected it,
+    -- 'demo' for the static demo's own example. Never shown as anything it is not.
+    source          TEXT NOT NULL DEFAULT 'model',
+    edited          INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT NOT NULL,
+    UNIQUE (run_id, position)
+);
+
+-- What one child made of one question on one call: understood, partly, not,
+-- unsure, or skipped - and one line the teacher can read saying why.
+--
+-- `asked_on` says which evening's question this was.  'today' is a question
+-- about the page the child has just read; 'recall_1' and 'recall_3' are the
+-- same story asked about again one and three evenings later, which is how the
+-- teacher sees whether it stuck after a few days rather than only overnight.
+--
+-- **What the child actually said is not stored, here or anywhere.**  The
+-- answer is compared with the expected answer while the call is being scored
+-- and then dropped with the rest of the audio; only the mark and the one-line
+-- reason are kept, which is the same rule the reading follows.
+CREATE TABLE IF NOT EXISTS question_results (
+    id           INTEGER PRIMARY KEY,
+    -- The reading - that is, the call - this answer was given on.
+    reading_id   INTEGER NOT NULL REFERENCES readings(id) ON DELETE CASCADE,
+    run_id       INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    child_id     INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+    -- The question that was asked, which may belong to an earlier run than the
+    -- call it was asked on: that is what a recall question is.
+    question_id  INTEGER NOT NULL REFERENCES run_questions(id) ON DELETE CASCADE,
+    -- The run the question came off, kept so "remembered after 3 days" can be
+    -- worked out without walking back through the questions.
+    story_run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    -- 'today', 'recall_1' or 'recall_3'.
+    asked_on     TEXT NOT NULL DEFAULT 'today',
+    -- 'understood', 'partly', 'not', 'unsure' or 'skipped'.
+    mark         TEXT NOT NULL,
+    -- One line, in English, that the teacher can read. Never the child's words.
+    reason       TEXT NOT NULL DEFAULT '',
+    -- 'transcript' for the after-call marking, 'agent' for the agent's own live
+    -- mark, 'simulated' or 'demo' for a made-up one.
+    source       TEXT NOT NULL DEFAULT 'transcript',
+    created_at   TEXT NOT NULL,
+    UNIQUE (reading_id, question_id)
+);
+
 -- One photographed register page, read by Document AI Extract and waiting for
 -- the teacher to check it.  Nothing here has reached `children` yet, so
 -- nothing here can be dialled by any code path: `children_to_call` only ever
@@ -318,6 +385,9 @@ CREATE INDEX IF NOT EXISTS idx_readings_run ON readings(run_id);
 CREATE INDEX IF NOT EXISTS idx_words_reading ON word_results(reading_id, word_index);
 CREATE INDEX IF NOT EXISTS idx_practised_child ON practised_words(child_id, id);
 CREATE INDEX IF NOT EXISTS idx_practised_reading ON practised_words(reading_id);
+CREATE INDEX IF NOT EXISTS idx_run_questions ON run_questions(run_id, position);
+CREATE INDEX IF NOT EXISTS idx_question_results_child ON question_results(child_id, id);
+CREATE INDEX IF NOT EXISTS idx_question_results_reading ON question_results(reading_id);
 CREATE INDEX IF NOT EXISTS idx_register_rows ON register_rows(upload_id, row_index);
 CREATE INDEX IF NOT EXISTS idx_register_uploads_class ON register_uploads(class_id);
 """
@@ -2019,6 +2089,304 @@ def set_practice_outcome(
         (outcome, outcome_reading_id, _now(), practised_id),
     )
     connection.commit()
+
+
+# ---------------------------------------------------------------------------
+# The questions about one evening's page, and what each child made of them.
+# ---------------------------------------------------------------------------
+
+#: Where a run's questions came from.
+QUESTIONS_SOURCE_MODEL = "model"
+QUESTIONS_SOURCE_TEACHER = "teacher"
+QUESTIONS_SOURCE_DEMO = "demo"
+
+#: The child answered, and the answer carried what the page says.
+UNDERSTOOD = "understood"
+#: Part of it came through: some of what the answer turns on, not all.
+PARTLY = "partly"
+#: The child answered, and the answer did not carry what the page says.
+NOT_UNDERSTOOD = "not"
+#: The app will not judge this answer.  The same fairness valve the per-word
+#: scoring has: an answer that did not reach the transcript clearly is never
+#: read as a child not understanding.
+UNDERSTANDING_UNSURE = "unsure"
+#: The question was not asked at all - the call ran out of its seven minutes, or
+#: the child had already gone.
+UNDERSTANDING_SKIPPED = "skipped"
+
+UNDERSTANDING_MARKS = (
+    UNDERSTOOD,
+    PARTLY,
+    NOT_UNDERSTOOD,
+    UNDERSTANDING_UNSURE,
+    UNDERSTANDING_SKIPPED,
+)
+
+#: Which evening a question was asked on.  ``today`` is the page just read;
+#: ``recall_1`` and ``recall_3`` are the same story one and three evenings on.
+ASKED_TODAY = "today"
+ASKED_RECALL_1 = "recall_1"
+ASKED_RECALL_3 = "recall_3"
+ASKED_ON = (ASKED_TODAY, ASKED_RECALL_1, ASKED_RECALL_3)
+
+#: How a mark was arrived at.
+MARK_SOURCE_TRANSCRIPT = "transcript"
+MARK_SOURCE_AGENT = "agent"
+MARK_SOURCE_SIMULATED = "simulated"
+MARK_SOURCE_DEMO = "demo"
+
+
+def recall_key(days: int) -> str:
+    """``recall_1`` for a story asked about again a day later, and so on."""
+    return f"recall_{int(days)}"
+
+
+def save_run_questions(
+    connection: sqlite3.Connection,
+    run_id: int,
+    questions: list[Any],
+    *,
+    source: str = QUESTIONS_SOURCE_MODEL,
+) -> int:
+    """Store one evening's questions.  Returns how many rows were written.
+
+    ``questions`` are :class:`paathshaam.questions.PageQuestion` objects, or
+    anything with the same four attributes, in the order the call asks them.
+
+    **The run has to be confirmed.**  A question is read to a child and the
+    child is marked on it, so it is held to exactly the rule the passage is held
+    to by :func:`approve_run`: a page no teacher has read with her own eyes
+    produces no questions.  The check lives here rather than in the API so that
+    no route, script or background task can get round it.
+
+    Replaces whatever was stored for this run before, so correcting a question
+    on the confirm screen does not leave two copies of the evening's questions.
+    """
+    run = get_run(connection, run_id)
+    if not run.confirmed:
+        raise PassageNotConfirmed(
+            f"page {run.page} has not been confirmed yet, so no questions may "
+            f"be written from it. A question is read to a child and marked, so "
+            f"it is only ever written from text a teacher has read."
+        )
+
+    connection.execute("DELETE FROM run_questions WHERE run_id = ?", (run_id,))
+    written = 0
+    for position, question in enumerate(questions):
+        text = str(getattr(question, "question", "") or "").strip()
+        answer = str(getattr(question, "expected_answer", "") or "").strip()
+        if not text or not answer:
+            continue
+        connection.execute(
+            """
+            INSERT INTO run_questions
+                (run_id, position, kind, question, expected_answer,
+                 key_points_json, source, edited, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                run_id,
+                position,
+                str(getattr(question, "kind", "") or "what_happened"),
+                text,
+                answer,
+                json.dumps(
+                    list(getattr(question, "key_points", []) or []),
+                    ensure_ascii=False,
+                ),
+                source,
+                1 if getattr(question, "edited", False) else 0,
+                _now(),
+            ),
+        )
+        written += 1
+    connection.commit()
+    return written
+
+
+def question_rows(connection: sqlite3.Connection, run_id: int) -> list[sqlite3.Row]:
+    """One evening's questions, in the order the call asks them."""
+    return connection.execute(
+        "SELECT * FROM run_questions WHERE run_id = ? ORDER BY position",
+        (run_id,),
+    ).fetchall()
+
+
+def question_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    """One question as the teacher's screen sees it."""
+    return {
+        "id": int(row["id"]),
+        "run_id": int(row["run_id"]),
+        "position": int(row["position"]),
+        "kind": row["kind"],
+        "question": row["question"],
+        "expected_answer": row["expected_answer"],
+        "key_points": json.loads(row["key_points_json"] or "[]"),
+        "source": row["source"],
+        "edited": bool(row["edited"]),
+    }
+
+
+def save_question_result(
+    connection: sqlite3.Connection,
+    *,
+    reading_id: int,
+    question_id: int,
+    mark: str,
+    reason: str = "",
+    asked_on: str = ASKED_TODAY,
+    source: str = MARK_SOURCE_TRANSCRIPT,
+) -> int:
+    """Record what one child made of one question.  Returns the row's id.
+
+    The run and the child are read off the reading, and the story's run off the
+    question, so a mark can never be filed under a child who was not on that
+    call or against a story that was never read.
+
+    Nothing the child said is written: ``reason`` is one line in English about
+    the mark, and it is the caller's job - :mod:`paathshaam.comprehension` - to
+    keep the child's own words out of it.
+    """
+    if mark not in UNDERSTANDING_MARKS:
+        raise StoreError(
+            f"{mark!r} is not one of {', '.join(UNDERSTANDING_MARKS)}"
+        )
+    if asked_on not in ASKED_ON and not asked_on.startswith("recall_"):
+        raise StoreError(f"{asked_on!r} is not an evening a question is asked on")
+
+    reading = connection.execute(
+        "SELECT run_id, child_id FROM readings WHERE id = ?", (reading_id,)
+    ).fetchone()
+    if reading is None:
+        raise StoreError(f"there is no reading {reading_id}")
+    question = connection.execute(
+        "SELECT run_id FROM run_questions WHERE id = ?", (question_id,)
+    ).fetchone()
+    if question is None:
+        raise StoreError(f"there is no question {question_id}")
+
+    cursor = connection.execute(
+        """
+        INSERT INTO question_results
+            (reading_id, run_id, child_id, question_id, story_run_id,
+             asked_on, mark, reason, source, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (reading_id, question_id) DO UPDATE SET
+            mark = excluded.mark,
+            reason = excluded.reason,
+            asked_on = excluded.asked_on,
+            source = excluded.source,
+            created_at = excluded.created_at
+        RETURNING id
+        """,
+        (
+            reading_id,
+            int(reading["run_id"]),
+            int(reading["child_id"]),
+            question_id,
+            int(question["run_id"]),
+            asked_on,
+            mark,
+            reason,
+            source,
+            _now(),
+        ),
+    )
+    row_id = int(cursor.fetchone()[0])
+    connection.commit()
+    return row_id
+
+
+def question_results_for_reading(
+    connection: sqlite3.Connection, reading_id: int
+) -> list[sqlite3.Row]:
+    """What one call made of every question it asked, in the order it asked them."""
+    return connection.execute(
+        """
+        SELECT qr.*, q.question, q.expected_answer, q.kind, q.position,
+               r.page AS story_page
+        FROM question_results qr
+          JOIN run_questions q ON q.id = qr.question_id
+          JOIN runs r ON r.id = qr.story_run_id
+        WHERE qr.reading_id = ?
+        ORDER BY qr.asked_on != 'today', q.position, qr.id
+        """,
+        (reading_id,),
+    ).fetchall()
+
+
+def question_results_for_child(
+    connection: sqlite3.Connection, child_id: int
+) -> list[sqlite3.Row]:
+    """Every question ever asked of one child, oldest evening first.
+
+    Ordered by the *call's* own time rather than by row order, so an evening
+    scored late is still the evening it was - the same rule
+    :func:`waiting_practised_rows` follows.
+    """
+    return connection.execute(
+        """
+        SELECT qr.*, q.question, q.expected_answer, q.kind, q.position,
+               mine.call_at AS asked_at, story.page AS story_page,
+               story.call_at AS story_call_at
+        FROM question_results qr
+          JOIN run_questions q ON q.id = qr.question_id
+          JOIN runs mine ON mine.id = qr.run_id
+          JOIN runs story ON story.id = qr.story_run_id
+        WHERE qr.child_id = ?
+        ORDER BY mine.call_at, q.position, qr.id
+        """,
+        (child_id,),
+    ).fetchall()
+
+
+def questions_already_asked(
+    connection: sqlite3.Connection, child_id: int, story_run_id: int
+) -> set[str]:
+    """Which evenings this child has already been asked about one story.
+
+    So a recall question is never asked twice: ``{"today", "recall_1"}`` means
+    the story was asked about on the night it was read and again the next
+    evening, and only the three-day recall is still to come.
+    """
+    rows = connection.execute(
+        """
+        SELECT DISTINCT asked_on FROM question_results
+        WHERE child_id = ? AND story_run_id = ?
+        """,
+        (child_id, story_run_id),
+    ).fetchall()
+    return {str(row["asked_on"]) for row in rows}
+
+
+def stories_read_by(
+    connection: sqlite3.Connection,
+    child_id: int,
+    *,
+    before_run_id: int,
+) -> list[sqlite3.Row]:
+    """The pages this child has actually read on an earlier evening, with questions.
+
+    Only a reading that was **scored** counts: a child who was not reached never
+    heard the story, so there is nothing of theirs to recall.  Only runs that
+    have questions of their own are returned, because a recall question has to
+    come from somewhere.  Newest evening first.
+    """
+    return connection.execute(
+        """
+        SELECT DISTINCT r.id AS run_id, r.page, r.call_at, r.language_code
+        FROM runs r
+          JOIN readings rd ON rd.run_id = r.id
+          JOIN run_questions q ON q.run_id = r.id
+          JOIN runs mine ON mine.id = ?
+        WHERE rd.child_id = ?
+          AND rd.status = ?
+          AND r.id != mine.id
+          AND r.call_at < mine.call_at
+        ORDER BY r.call_at DESC
+        """,
+        (before_run_id, child_id, READING_SCORED),
+    ).fetchall()
 
 
 # ---------------------------------------------------------------------------

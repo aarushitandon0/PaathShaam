@@ -1,0 +1,67 @@
+{
+  "blocks": [
+    {
+      "dropped_because": "heading",
+      "kept": false,
+      "layout_tag": "headline",
+      "reading_order": 1,
+      "text": "किसान ने आलू बो दिए। उपज हुई तो भालू को पत्ते खाने को मिले।\nभालू चिढ़कर रह गया।"
+    },
+    {
+      "dropped_because": "not reading text",
+      "kept": false,
+      "layout_tag": "image",
+      "reading_order": 2,
+      "text": "भालू चिढ़कर रह गया।"
+    },
+    {
+      "dropped_because": "",
+      "kept": true,
+      "layout_tag": "paragraph",
+      "reading_order": 3,
+      "text": "अगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी\nऔर ऊपर की तुम्हारी।”"
+    },
+    {
+      "dropped_because": "",
+      "kept": true,
+      "layout_tag": "paragraph",
+      "reading_order": 4,
+      "text": "इस बार किसान ने गेहूँ बो दिया। जब उपज हुई\nतो किसान को मिले चमकीले गेहूँ। भालू को मिलीं\nकेवल जड़ें। भालू खीझकर रह गया।"
+    },
+    {
+      "dropped_because": "not reading text",
+      "kept": false,
+      "layout_tag": "image",
+      "reading_order": 5,
+      "text": "This image contains a cartoon illustration of a man and a bear. The man is bending over, holding a basket of food, while the bear is sitting on the ground, holding a piece of food. There is a tree and a musical instrument in the background. The text at the bottom of the image reads \"इकाई 4 - अपना-अपना काम 115\"."
+    },
+    {
+      "dropped_because": "page furniture",
+      "kept": false,
+      "layout_tag": "footer",
+      "reading_order": 6,
+      "text": "इकाई 4 – अपना-अपना काम"
+    },
+    {
+      "dropped_because": "page number",
+      "kept": false,
+      "layout_tag": "page-number",
+      "reading_order": 7,
+      "text": "115"
+    },
+    {
+      "dropped_because": "page furniture",
+      "kept": false,
+      "layout_tag": "footer",
+      "reading_order": 8,
+      "text": "Reprint 2026-27"
+    }
+  ],
+  "book_name": "Class 3 Hindi, Veena, Unit 4",
+  "demo_data": true,
+  "doc_ai_model": "sarvam-vision-v1",
+  "note": "This is the real Document AI Parse result for this page, saved from a real run. The printed page itself is not shown here: the textbook PDF is not ours to redistribute, and this demo has no server to serve it from. In the app the page image sits in this space.",
+  "parsed_at": "2026-12-29T10:55:04+00:00",
+  "pdf_page": 2,
+  "printed_page": 115
+}

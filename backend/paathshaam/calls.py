@@ -31,6 +31,7 @@ is scored by the existing engine, the scores and word results are saved, and
 
 from __future__ import annotations
 
+import json
 import shutil
 import sqlite3
 import tempfile
@@ -51,6 +52,7 @@ from .campaign import (
     inside_allowed_hours,
     start_has_passed,
 )
+from .comprehension import record_answers, recall_for_child
 from .config import ScoringConfig
 from .consent import asked_to_stop
 from .followup import record_practice_outcomes, record_practised_words
@@ -63,6 +65,7 @@ from .practice import (
 )
 from .store import (
     PRACTICE_SOURCE_AGENT,
+    question_rows,
     Child,
     Run,
     SchoolClass,
@@ -84,6 +87,7 @@ from .voice_agent import (
     VoiceAgentConfig,
     VoiceAgentError,
     download_recording,
+    fetch_transcript,
     place_reading_call,
 )
 
@@ -142,10 +146,30 @@ class ScheduleResult:
         }
 
 
+#: The agent's input variables for tonight's questions, in the order the call
+#: asks them: ``(the question, the answer the page gives)``.  These names are
+#: the ones in ``agent/reading_agent.yaml`` and have to match it exactly.
+QUESTION_VARIABLES = (
+    ("question_1", "question_1_answer"),
+    ("question_2", "question_2_answer"),
+)
+
+#: The variables that are left out of a call entirely when they are empty, so
+#: the agent skips that part of the conversation rather than asking a child a
+#: blank question.  Everything else always goes, as it always did.
+OPTIONAL_VARIABLES = frozenset(
+    {name for pair in QUESTION_VARIABLES for name in pair}
+    | {"recall_question", "recall_answer", "recall_page"}
+)
+
+
 def agent_variables_for(
     child: Child,
     run: Run,
     school_class: SchoolClass,
+    *,
+    questions: list[Any] | None = None,
+    recall: Any | None = None,
 ) -> dict[str, str]:
     """The per-call detail the agent's prompt reads out to this family.
 
@@ -158,8 +182,19 @@ def agent_variables_for(
     the only thing on the call that knows what the child was meant to say.  It
     is the printed page and nothing else - no score, no history, nothing another
     child said.
+
+    ``questions`` are tonight's two questions and the answers the page gives,
+    which the agent asks after the practice to find out whether any of the page
+    reached the child.  ``recall`` is one question about a story this child read
+    on an earlier evening, which the call opens with *before* tonight's reading,
+    so the teacher can see whether a story stuck after a day and after three.
+
+    Both are left out of the call entirely when there is nothing to send, rather
+    than sent empty, so the agent skips that part of the conversation instead of
+    asking a child a blank question.  Neither carries anything any child ever
+    said: a question and its expected answer are written from the printed page.
     """
-    return {
+    variables = {
         "child_name": child.name,
         "teacher_name": school_class.teacher_name or "your teacher",
         "school_name": school_class.school_name or "the school",
@@ -167,6 +202,76 @@ def agent_variables_for(
         "passage_id": f"run-{run.id}",
         "passage_text": run.passage_text,
     }
+
+    for index, question in enumerate(questions or []):
+        if index >= len(QUESTION_VARIABLES):
+            break
+        asked, answer = QUESTION_VARIABLES[index]
+        variables[asked] = str(getattr(question, "question", "") or "")
+        variables[answer] = str(getattr(question, "expected_answer", "") or "")
+
+    if recall is not None:
+        pick, recall_question = recall
+        variables["recall_question"] = str(
+            getattr(recall_question, "question", "") or ""
+        )
+        variables["recall_answer"] = str(
+            getattr(recall_question, "expected_answer", "") or ""
+        )
+        variables["recall_page"] = str(pick.page)
+
+    return {
+        name: value
+        for name, value in variables.items()
+        if value != "" or name not in OPTIONAL_VARIABLES
+    }
+
+
+def questions_for_run(connection: sqlite3.Connection, run_id: int) -> list[Any]:
+    """Tonight's questions, as the agent's variables need them.
+
+    Empty when there are none - a page nobody confirmed, a run planned before
+    this feature existed, or a page Sarvam 105B would not write a fair question
+    about - and the call then reads the page and practises the hard words,
+    exactly as it did before.
+    """
+    from .questions import PageQuestion
+
+    return [
+        PageQuestion.from_dict(
+            {
+                "kind": row["kind"],
+                "question": row["question"],
+                "expected_answer": row["expected_answer"],
+                "key_points": json.loads(row["key_points_json"] or "[]"),
+            }
+        )
+        for row in question_rows(connection, run_id)
+    ]
+
+
+def call_questions(
+    connection: sqlite3.Connection,
+    run: Run,
+    children: list[Child],
+    config: ScoringConfig | None = None,
+) -> tuple[list[Any], dict[int, Any]]:
+    """Tonight's two questions, and one recall question per child.
+
+    Worked out once per run rather than once per child, because the two
+    questions are the same for the whole class and only the recall differs: one
+    child read last night's page and another did not, so only some of them are
+    opened with "do you remember yesterday's story".
+    """
+    config = config or ScoringConfig.from_env()
+    questions = questions_for_run(connection, run.id)
+    recalls = {
+        child.id: recall_for_child(
+            connection, child_id=child.id, run_id=run.id, config=config
+        )
+        for child in children
+    }
+    return questions, recalls
 
 
 class Scheduler(Protocol):
@@ -236,6 +341,19 @@ class CampaignScheduler:
                 "scored by hand with --interaction-id"
             )
 
+        questions, recalls = call_questions(connection, run, children)
+        if questions:
+            notes.append(
+                f"each call will also ask {len(questions)} short questions "
+                "about this page after the practice"
+            )
+        due = sum(1 for pick in recalls.values() if pick is not None)
+        if due:
+            notes.append(
+                f"{due} of these calls will open by asking about a story the "
+                "child read on an earlier evening"
+            )
+
         created = create_campaign(
             self.config,
             name=f"Paathshaam {school_class.label} page {run.page}",
@@ -255,7 +373,13 @@ class CampaignScheduler:
                 # Ours, echoed back on every webhook. The child's id, not their
                 # name: a name in a third party's logs is a name we gave away.
                 user_identifier=str(child.id),
-                app_variables=agent_variables_for(child, run, school_class),
+                app_variables=agent_variables_for(
+                    child,
+                    run,
+                    school_class,
+                    questions=questions,
+                    recall=recalls.get(child.id),
+                ),
                 app_overrides=_language_override(child.language_code),
             )
             for child in children
@@ -326,12 +450,19 @@ class InstantScheduler:
             "instant outbound: these calls go out now, not at "
             f"{run.call_at}, and a busy or unanswered line is not retried",
         ]
+        questions, recalls = call_questions(connection, run, children)
         attempts: dict[int, str] = {}
         for child in children:
             attempt_id = place_reading_call(
                 self.config,
                 to_number=child.parent_phone,
-                agent_variables=agent_variables_for(child, run, school_class),
+                agent_variables=agent_variables_for(
+                    child,
+                    run,
+                    school_class,
+                    questions=questions,
+                    recall=recalls.get(child.id),
+                ),
                 webhook_url=self.webhook_url,
                 webhook_metadata={"run_id": str(run.id), "child_id": str(child.id)},
                 initial_language_name=(
@@ -622,6 +753,52 @@ def record_practice(
     return notes
 
 
+def record_understanding(
+    connection: sqlite3.Connection,
+    *,
+    reading_id: int,
+    run: Run,
+    child_id: int,
+    config: ScoringConfig,
+    transcript: list[Any] | None,
+    agent_variables: dict[str, Any] | None,
+    call_seconds: float | None,
+    client: Any | None = None,
+) -> list[str]:
+    """Mark the questions this call asked, and write the marks down.
+
+    The marking itself is :func:`paathshaam.comprehension.record_answers`; this
+    is the plumbing round it - finding which recall question the call opened
+    with, and putting each line on the run's notes.
+
+    Two things it deliberately does **not** do.  It does not store what the child
+    said: the transcript is read here, compared, and dropped with the recording.
+    And it does not fail a scoring: a transcript that could not be fetched leaves
+    every question *unsure*, which costs the child nothing, rather than leaving a
+    reading unscored.
+    """
+    recall = recall_for_child(
+        connection, child_id=child_id, run_id=run.id, config=config
+    )
+    try:
+        notes = record_answers(
+            connection,
+            reading_id=reading_id,
+            run_id=run.id,
+            config=config,
+            transcript=transcript,
+            agent_variables=agent_variables,
+            recall=recall,
+            call_seconds=call_seconds,
+            client=client,
+        )
+    except Exception as exc:  # noqa: BLE001 - never lose a reading over a mark
+        notes = [f"the questions on this call could not be marked ({exc})"]
+    for note in notes:
+        add_run_note(connection, run.id, note)
+    return notes
+
+
 def score_and_save(
     connection: sqlite3.Connection,
     *,
@@ -633,6 +810,8 @@ def score_and_save(
     call_status: str | None = None,
     client: Any | None = None,
     agent_variables: dict[str, Any] | None = None,
+    child_id: int | None = None,
+    call_seconds: float | None = None,
 ) -> ReadingReport:
     """Download one call's recording, score it, save the result, delete the audio.
 
@@ -670,6 +849,32 @@ def score_and_save(
             agent_variables=agent_variables,
             config=config,
         )
+        # The questions at the end of the call. The transcript is fetched from
+        # the Analytics transcripts endpoint rather than read off the webhook,
+        # because the webhook's own `interaction_transcript` carries `en_text`,
+        # an English translation, and an answer translated into English cannot
+        # be compared with an answer the page gives in Hindi. It is read here,
+        # marked, and never written down.
+        if child_id is None:
+            row = connection.execute(
+                "SELECT child_id FROM readings WHERE id = ?", (reading_id,)
+            ).fetchone()
+            child_id = None if row is None else int(row["child_id"])
+        if child_id is not None:
+            transcript = fetch_transcript(
+                call_config, interaction_id, client=client
+            )
+            record_understanding(
+                connection,
+                reading_id=reading_id,
+                run=run,
+                child_id=child_id,
+                config=config,
+                transcript=transcript,
+                agent_variables=agent_variables,
+                call_seconds=call_seconds,
+                client=client,
+            )
         finish_run_if_complete(connection, run.id)
         return report
     finally:
@@ -732,6 +937,8 @@ def handle_outcome(
             call_status=status,
             client=client,
             agent_variables=outcome.final_agent_variables,
+            child_id=child_id,
+            call_seconds=outcome.duration_seconds,
         )
     except (VoiceAgentError, AudioError, ValueError, OSError) as exc:
         save_not_reached(

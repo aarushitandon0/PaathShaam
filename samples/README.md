@@ -1,10 +1,10 @@
 # Samples
 
-Two short reading passages, and one made-up class register page.
+Three short reading passages, and one made-up class register page.
 
 ## Reading passages
 
-Two short Class 3 level passages to record children reading, one in Hindi and
+Three short Class 3 level passages to record children reading, two in Hindi and
 one in Marathi. Each is about 60 words, which is roughly a minute of reading at
 NIPUN Bharat's Class 3 target of 60 words correct per minute - past the 30
 seconds a synchronous Saaras request takes, so a reading of either goes to the
@@ -14,6 +14,16 @@ Saaras Batch API in one piece.
 |---|---|---|---|
 | `hindi_class3_baag.txt` | Hindi | `hi-IN` | 60 |
 | `marathi_class3_shala.txt` | Marathi | `mr-IN` | 56 |
+| `hindi_class3_kisan_aur_bhalu.txt` | Hindi | `hi-IN` | 122 |
+
+`hindi_class3_kisan_aur_bhalu.txt` is **the farmer and the bear**, and it is the
+page the static demo uses to show the understand-and-remember step: it is a
+story with something to ask about, which a description of a garden is not. It
+sits at page 115 of the demo's made-up book, is read three evenings before
+tonight, and the demo's calls then ask about it again one evening later and
+three evenings later. Like the other two it is written for testing - a short
+retelling of a folk tale in our own words, not a page out of anybody's
+textbook.
 
 These are written for testing, not taken from a textbook. Once Document AI is
 wired up (build step 2) the passage comes from the real NCERT or Balbharati page

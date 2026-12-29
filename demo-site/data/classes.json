@@ -10,7 +10,7 @@
       "name": "Class 3B",
       "school_name": "Zilla Parishad School",
       "section": "B",
-      "teacher_id": null,
+      "teacher_id": 1,
       "teacher_name": "Sunita madam"
     }
   ]

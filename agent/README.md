@@ -86,8 +86,47 @@ Dashboard → **Samvaad** (https://indus.sarvam.ai/samvaad) → new agent. Then 
     so whether a whole page goes through at all is unproven. If it is refused or
     truncated, that is the thing to report, and the fallback is to send fewer
     lines of the page rather than to drop the practice.
-- **Variables → Output**: `handed_to_child` and `not_read_reason` as enums, and
-  `practised_words` as **free text** with the extraction prompt from the YAML.
+  - `question_1`, `question_1_answer`, `question_2`, `question_2_answer` are
+    the two questions the call asks about the page after the practice, and the
+    answer the page itself gives to each. Sarvam 105B writes them from the text
+    the teacher **confirmed**, she corrects them on that same screen, and they
+    are stored with the run. The answer is sent so the agent can say it warmly
+    when a child does not know it — step 7 of the prompt says twice that it must
+    never be read out before the child has had their turn.
+  - `recall_question`, `recall_answer`, `recall_page` are one question about a
+    story the child read on an **earlier** evening, asked at the very start of
+    the call, before today's reading. Paathshaam sends it one evening after that
+    story was read and again three evenings after, never twice for the same
+    evening. It is always the *what happened* question, never the *why*.
+  - All seven are **left out of the call** when there is nothing to send, so the
+    agent falls back on its own empty default and skips that part of the
+    conversation rather than asking a child a blank question.
+- **Variables → Output**: `handed_to_child` and `not_read_reason` as enums,
+  `practised_words` as **free text** with the extraction prompt from the YAML,
+  and four more for the questions:
+  `question_1_result`, `question_2_result` and `recall_result` as **enums**
+  (`understood`, `partly`, `not`, `unclear`, `skipped`; `recall_result` also has
+  `not_asked`), and `questions_skipped` as an enum (`no`, `out_of_time`,
+  `no_questions`, `child_left`).
+  - These are the agent's own marks, made mid-call with nothing behind them, and
+    they are a **fallback only**. After the call Paathshaam fetches the
+    turn-by-turn transcript **in the call's own language** from
+    `GET /api/analytics/v1/{org}/{ws}/{app}/transcripts/{interaction_id}` and
+    compares each answer with the expected answer itself
+    (`paathshaam.comprehension`); that mark is the one the teacher sees, and the
+    agent's is used only when the transcript could not be fetched. Wherever the
+    agent's mark is shown it is labelled as the agent's.
+  - Why that endpoint and not the webhook: the webhook payload's own
+    `interaction_transcript` carries `en_text`, an **English translation**, and
+    an answer translated into English cannot be compared with an answer the page
+    gives in Hindi. The transcripts endpoint is the one place the original words
+    are published. Its `messages` are `{turn_id, role, content, language_name}`,
+    and the docs' own warning applies: it spells the agent `assistant` where the
+    rest of the API spells it `agent`.
+  - Nothing a child said is stored either way. There is deliberately **no output
+    variable carrying the answer itself**: the transcript is read while the
+    recording is being scored and goes with it, and only the mark and one line of
+    English about the mark are kept.
   - `practised_words` is the list of words the call actually practised. It
     cannot be an enum, because the values are words off a different page every
     evening. The docs document an output variable's shape **only for enums**, so
@@ -108,9 +147,12 @@ Dashboard → **Samvaad** (https://indus.sarvam.ai/samvaad) → new agent. Then 
   wait for each repeat, adds about a minute to a call that already has a page
   read into it.
 - **Advanced → Important words**: the `important_words` list, one at a time.
+  The last four — "पता नहीं", "याद नहीं", "भूल गया", "भूल गई" — are for the
+  questions: nudges are off, so a child who does not know the answer has to be
+  *heard* saying so rather than waited on in silence.
 
-**Three things to listen for on the first call, in this order.** The first is
-the old one and is still the most important; the other two are the practice.
+**Five things to listen for on the first call, in this order.** The first is the
+old one and is still the most important.
 
 1. **Did the agent stay quiet through the whole reading?** See below.
 2. **Did it practise, and did it stop at three?** It should praise the child by
@@ -123,14 +165,29 @@ the old one and is still the most important; the other two are the practice.
    (campaign). A list and a comma-separated string are both handled; anything
    else is ignored and the morning list simply shows no practice for that child,
    which is the right failure.
+4. **Did it ask the two questions kindly, and only twice?** One at a time, the
+   question as written, then silence while the child thinks. A silent child
+   should be asked once more in simpler words and then **told the answer
+   warmly** — not pressed, and never told an answer was wrong. If it asks a
+   third question, or reads the answer out before the child's turn, that is the
+   prompt.
+5. **Did the questions fit, and did `questions_skipped` come back?** The call is
+   capped at seven minutes and the questions need about ninety seconds of it.
+   The prompt tells the agent to skip them and answer `out_of_time` rather than
+   be cut off mid-answer — and because the docs do not say whether a prompt can
+   reason about how much of a call is left, the **backend checks it too**: a call
+   whose length leaves under 90 seconds has its questions recorded as "skipped,
+   out of time" whatever the agent says. Listen for which of the two fired.
 
-Two things the first call will also settle, and neither is a bug in this repo if
-it goes the other way: whether a whole `passage_text` is accepted (above), and
+Three things the first call will also settle, and none is a bug in this repo if
+it goes the other way: whether a whole `passage_text` is accepted (above, and it
+now travels with seven more variables, though each is one short sentence);
 whether the agent's own mid-call sense of which words were hard is anywhere near
-the scoring engine's. It does not have to be. It never tells a child a word was
-wrong, so practising a word the child read fine costs one more word read
-together, and the teacher's list is built from the scoring engine and never from
-the agent's guess.
+the scoring engine's; and whether its own mid-call marks are anywhere near the
+after-call ones. Neither has to be. The agent never tells a child a word or an
+answer was wrong, so practising a word the child read fine costs one more word
+read together, and both the teacher's word list and her understanding marks are
+built from the after-call comparison, never from the agent's guess.
 
 **A caveat worth testing on the first call:** the docs publish only UI labels
 for turn-taking — "Patient", "Low", "Detect when the caller stops talking" — and
@@ -144,6 +201,13 @@ recording and check that the agent did not cut in.
 Agent versions go **Draft → Committed → Deployed**, and an outbound call can
 only run a **committed** version. Commit the draft and note the version number
 from the version selector.
+
+**As of the understand-and-remember step, the committed version is 2**
+(`SARVAM_AGENT_VERSION=2`), agent id `PaathShaam-885255f2-2212`. It was written
+and committed through the MCP server's `configure_agent` and `agents(commit)`,
+each write dry-run first, and it carries the new prompt, all 19 variables and
+the 10 ASR hotwords. Committing froze that draft and opened version 3 as the
+next working draft, so **3 is not callable** — it is where the next change goes.
 
 No deployment is needed: a deployment connects an agent to a number for
 **inbound** calls, and an instant outbound call carries its connection inline.
@@ -291,11 +355,15 @@ What Paathshaam asks for, and why:
    settles it; until then both halves stay.
 2. **A cohort's per-contact variables are `app_variables`, not
    `agent_variables`.** An instant outbound call calls the very same thing
-   `agent_variables`. Same six names - `child_name`, `teacher_name`,
-   `school_name`, `page`, `passage_id`, `passage_text` - under two different
-   keys, so the agent needs no second set of variables. `passage_text` is the
-   same for every child in a class, and there is no documented campaign-level
-   variable to say so, so it goes on every contact.
+   `agent_variables`. The same names - `child_name`, `teacher_name`,
+   `school_name`, `page`, `passage_id`, `passage_text`, and now `question_1`,
+   `question_1_answer`, `question_2`, `question_2_answer` - under two different
+   keys, so the agent needs no second set of variables. Those are all the same
+   for every child in a class, and there is no documented campaign-level variable
+   to say so, so they go on every contact. The three `recall_*` variables are the
+   exception and really are per child: one child read last night's page and
+   another was not reached, so only some of the calls open with "do you remember
+   yesterday's story".
 3. **A campaign's webhook payload is not the instant-outbound one.** There is no
    single `status` field: the call's outcome is `connectivity_status`, alongside
    `completion_status`, `retry_attempt`, `campaign_id`, `cohort_id` and

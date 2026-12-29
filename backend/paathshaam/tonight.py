@@ -48,6 +48,8 @@ from .store import (
     get_run,
     get_textbook_upload,
     list_children,
+    question_row_to_dict,
+    question_rows,
 )
 from .textbooks import (
     DEFAULT_TEXTBOOKS_DIR,
@@ -371,6 +373,10 @@ def plan_for_run(
             child.to_dict() for child in everyone if child.id not in calling_ids
         ],
         "notes": run.notes,
+        # The two questions the call will ask about this page, as they stand.
+        # Empty until the page is confirmed, because that is the only text a
+        # question is ever written from.
+        "questions": [question_row_to_dict(row) for row in question_rows(connection, run_id)],
     }
 
 

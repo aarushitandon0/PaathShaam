@@ -253,14 +253,35 @@ def test_the_banner_is_in_the_flow_so_it_cannot_cover_the_hero(site):
 
 
 def test_the_landing_pages_banner_is_the_night_one(site):
-    assert "demo-site-banner night" in (site / "index.html").read_text(encoding="utf-8")
-    assert "demo-site-banner night" not in (site / "app.html").read_text(
+    """The landing page is the only one on the night palette.
+
+    It lives at ``landing.html`` now: ``index.html`` is the sign-in, because the
+    demo opens where a teacher opens the app.
+    """
+    assert "demo-site-banner night" in (site / "landing.html").read_text(
         encoding="utf-8"
     )
+    for daytime in ("index.html", "app.html"):
+        assert "demo-site-banner night" not in (site / daytime).read_text(
+            encoding="utf-8"
+        )
+
+
+def test_the_demo_opens_on_the_sign_in(site):
+    """A judge should land where the teacher lands, not on the brochure."""
+    index = (site / "index.html").read_text(encoding="utf-8")
+    login = (site / "login.html").read_text(encoding="utf-8")
+
+    assert "Paathshaam — sign in" in index
+    assert 'id="auth-form"' in index
+    # The same bytes under both names, so a link the app writes still lands.
+    assert index == login
+    # And the landing page is still there, one click away.
+    assert 'href="landing.html"' in index
 
 
 def test_see_the_demo_class_points_at_the_static_morning_list(site):
-    page = (site / "index.html").read_text(encoding="utf-8")
+    page = (site / "landing.html").read_text(encoding="utf-8")
     run_id = json.loads(
         (site / "data" / "index.json").read_text(encoding="utf-8")
     )["run_id"]
@@ -271,15 +292,18 @@ def test_see_the_demo_class_points_at_the_static_morning_list(site):
 
 def test_no_served_only_link_survives_the_copy(site):
     """``/app`` and ``/`` are routes on the server, not files on a static host."""
-    for name in ("index.html", "app.html", "class.html", "approve.html", "report.html"):
+    for name in ("index.html", "landing.html", "app.html", "class.html",
+                 "approve.html", "report.html"):
         page = (site / name).read_text(encoding="utf-8")
         assert 'href="/app"' not in page
         assert 'href="/"' not in page
         assert 'href="/demo"' not in page
+        assert 'href="/login"' not in page
 
 
 def test_the_name_is_spelled_with_a_lowercase_s(site):
-    for name in ("index.html", "app.html", "class.html", "approve.html", "report.html"):
+    for name in ("index.html", "landing.html", "app.html", "class.html",
+                 "approve.html", "report.html"):
         assert "PaathShaam" not in (site / name).read_text(encoding="utf-8")
     assert "PaathShaam" not in (site / "app.css").read_text(encoding="utf-8")
 
@@ -295,7 +319,8 @@ def test_a_page_is_rewritten_without_touching_the_original():
 
     assert 'href="app.html"' in after
     assert 'href="report.html?run=7"' in after
-    assert 'href="index.html"' in after
+    # "/" is the landing page, and "/login" is index.html, where the demo opens.
+    assert 'href="landing.html"' in after
     assert "demo-site-banner" in after
     assert 'href="/' not in after
 
@@ -325,3 +350,115 @@ def test_the_local_stand_in_reads_the_page_number(config):
 
 def test_the_local_stand_in_falls_back_to_the_demo_page(config):
     assert local_understand("Class 3B please", config).page == 32
+
+
+# ---------------------------------------------------------------------------
+# Page 115, the real saved Document AI result, and the real questions.
+# ---------------------------------------------------------------------------
+
+
+def test_the_demo_is_built_on_the_real_page_115(site):
+    """The page a judge sees is the one Document AI really read."""
+    run = json.loads((site / "data" / "run-1.json").read_text(encoding="utf-8"))
+
+    assert run["run"]["page"] == 115
+    assert run["run"]["passage_source"] == "upload"
+    assert run["book_name"]
+    # The story's own words, off the printed page.
+    assert "भालू" in run["passage_text"]
+    assert "गेहूँ" in run["passage_text"]
+
+
+def test_the_book_she_uploaded_is_on_the_shelf_with_no_file(site):
+    """The row is what the screens need; the PDF is not ours to publish."""
+    books = json.loads(
+        (site / "data" / "class-1-books.json").read_text(encoding="utf-8")
+    )["books"]
+
+    assert len(books) == 1
+    assert books[0]["first_printed_page"] == 114
+    assert books[0]["page_count"] == 8
+    # Nothing in the published data points at a file on anybody's disk.
+    assert "stored_path" not in json.dumps(books)
+    assert ".pdf" not in json.dumps(books).lower()
+
+
+def test_the_confirm_screen_has_document_ais_own_blocks(site):
+    """What was read, what was kept, and what the cleanup threw away."""
+    parse = json.loads(
+        (site / "data" / "page-blocks.json").read_text(encoding="utf-8")
+    )
+
+    assert parse["demo_data"] is True
+    assert parse["printed_page"] == 115
+    assert parse["doc_ai_model"] == "sarvam-vision-v1"
+    assert len(parse["blocks"]) == 8
+    kept = [b for b in parse["blocks"] if b["kept"]]
+    dropped = [b for b in parse["blocks"] if not b["kept"]]
+    assert kept and dropped
+    # Every dropped block says why, so nothing vanishes unexplained.
+    assert all(b["dropped_because"] for b in dropped)
+    # The page number and the reprint line are page furniture, never read out.
+    assert any(b["text"].strip() == "115" and not b["kept"] for b in parse["blocks"])
+
+
+def test_the_teacher_corrected_what_document_ai_mis_tagged(site):
+    """Parse called the story's first line a headline; she put it back.
+
+    This is the confirm screen doing the job it exists for, and the demo shows
+    it happening rather than describing it.
+    """
+    run = json.loads((site / "data" / "run-1.json").read_text(encoding="utf-8"))
+
+    assert "किसान ने आलू बो दिए" in run["passage_text"]
+    assert "किसान ने आलू बो दिए" not in run["extracted_text"]
+    assert run["confirmed"] is True
+
+
+def test_the_demo_questions_are_the_ones_the_model_wrote(site):
+    """Saved from one real call, and checked again when the demo is built."""
+    run = json.loads((site / "data" / "run-1.json").read_text(encoding="utf-8"))
+    questions = run["questions"]
+
+    assert len(questions) == 2
+    assert [q["kind"] for q in questions] == ["what_happened", "why"]
+    assert all(q["question"].endswith("?") for q in questions)
+    assert all(q["expected_answer"] for q in questions)
+    assert all(q["key_points"] for q in questions)
+    # Labelled as demo data wherever it is shown, never as a live model call.
+    assert all(q["source"] == "demo" for q in questions)
+
+
+def test_the_morning_list_shows_understanding_and_an_alert(site):
+    """The whole point of the evening, on one screen."""
+    report = json.loads(
+        (site / "data" / "run-1-report.json").read_text(encoding="utf-8")
+    )
+
+    assert report["run"]["page"] == 115
+    rows = {row["name"]: row for row in report["rows"]}
+    assert rows
+
+    # Somebody understood it, and somebody did not.
+    verdicts = {row["understood_today"] for row in report["rows"]}
+    assert "understood" in verdicts
+    assert "not" in verdicts
+
+    # An older story, asked about again three evenings on.
+    assert any(row["remembered_after_3_days"] for row in report["rows"])
+
+    # And exactly the two alerts a teacher is meant to act on.
+    assert report["alerts"], "no practised word has failed twice"
+    assert report["understanding_alerts"], "no child has missed two evenings"
+    assert report["understanding_alert_evenings"] == 2
+
+
+def test_the_demo_needs_no_key_and_no_pdf():
+    """The two saved files the export reads instead of calling Sarvam."""
+    from paathshaam.export_demo import DEMO_PARSE_FILE, DEMO_QUESTIONS_FILE
+
+    for path in (DEMO_PARSE_FILE, DEMO_QUESTIONS_FILE):
+        assert path.exists(), f"{path} is what keeps the export free"
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        assert payload["_comment"], "it has to say that it is demo data"
+        assert "DEMO DATA" in " ".join(payload["_comment"])

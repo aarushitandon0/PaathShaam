@@ -831,6 +831,155 @@ details[open] > summary .open-hint { visibility: hidden; }
 /* In the notebook the three lists sit on the ruled lines like everything else. */
 .notebook .practice-line { line-height: var(--rule-height); }
 
+/* ------------------------------------------------------------------- */
+
+/* "Understood today" and "remembered after N days".
+ *
+ * The same four colours the words use, for the same reason: green is the page
+ * reaching the child, the red pen is the one thing she has to act on, and grey
+ * is the app declining to judge. A grey mark is never a mistake. */
+
+.understanding-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 100%;
+  margin: 6px 0 0;
+}
+
+.understanding-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.understanding-line > .label {
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.understanding-line > .mark {
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--card-sunk);
+  color: var(--ink-soft);
+}
+
+.understanding-line[data-mark="understood"] > .mark {
+  background: var(--correct-soft);
+  color: var(--correct);
+}
+
+.understanding-line[data-mark="not"] > .mark {
+  background: var(--pen-soft);
+  color: var(--pen);
+}
+
+/* Unsure and skipped are grey on purpose, and they look alike on purpose: in
+   both the app has declined to say anything about this child. */
+.understanding-line[data-mark="unsure"] > .mark,
+.understanding-line[data-mark="skipped"] > .mark {
+  background: var(--unsure-soft);
+  color: var(--unsure);
+  font-weight: 500;
+}
+
+.understanding-line .why {
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+  flex: 1 1 100%;
+}
+
+.notebook .understanding-line { line-height: var(--rule-height); }
+
+/* Each question on the child's own page: what was asked, what the page says,
+   and the one line explaining the mark. */
+
+.question-marks {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.question-marks > li {
+  padding-left: 12px;
+  border-left: 3px solid var(--line);
+}
+
+.question-marks > li[data-mark="understood"] { border-left-color: var(--correct); }
+.question-marks > li[data-mark="not"] { border-left-color: var(--pen); }
+.question-marks > li[data-mark="partly"] { border-left-color: var(--ink-faint); }
+.question-marks > li[data-mark="unsure"],
+.question-marks > li[data-mark="skipped"] { border-left-color: var(--unsure); }
+
+.question-marks .question-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.question-marks .mark { font-weight: 600; }
+.question-marks > li[data-mark="understood"] .mark { color: var(--correct); }
+.question-marks > li[data-mark="not"] .mark { color: var(--pen); }
+.question-marks > li[data-mark="unsure"] .mark,
+.question-marks > li[data-mark="skipped"] .mark { color: var(--unsure); }
+
+.question-marks .asked {
+  font-family: var(--font-read);
+  font-size: 1.05rem;
+  margin: 4px 0 2px;
+}
+
+.question-marks .why {
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+  margin: 4px 0 0;
+}
+
+.question-marks p { margin: 2px 0; }
+
+/* The confirm screen's editable questions. */
+
+.question-edit {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.question-edit:first-child { border-top: 0; }
+
+.question-edit .question-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.question-edit input[type="text"] {
+  width: 100%;
+  font-family: var(--font-read);
+  font-size: 1.05rem;
+  margin-bottom: 10px;
+}
+
+.question-edit label {
+  display: block;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: 4px;
+}
+
 .detail {
   padding: 4px 18px 20px;
   border-top: 1px solid var(--line);

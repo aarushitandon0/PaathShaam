@@ -23,17 +23,22 @@ The scoring is the technical heart of Paathshaam. It has to be fair to the child
 ### Cutting the reading off the practice
 
 A reading call no longer ends when the child says "हो गया". The agent praises
-them, practises up to three of the words they found hard - it says each word,
-the child repeats it, the agent praises them again - and only then says goodbye.
-So one recording now holds two different things, in this order:
+them, practises up to three of the words they found hard, then asks two short
+questions about the page, and only then says goodbye - and when the child read a
+page on an earlier evening it opens by asking one question about *that* story,
+before today's reading. So one recording now holds several things, in this
+order:
 
-    [greeting] [the child reads the page] [praise] [practice] [goodbye]
+    [greeting] [recall question] [the child reads the page]
+    [praise] [practice] [two questions about the page] [goodbye]
 
-Only the first of those is a reading, and **only the first is scored**. If the
-practice were left on the end, every practised word would reach Saaras twice,
-the second time right after the agent had read it out loud, and the child would
-be marked on words the app had just said to them. That is the one thing the
-scoring must never do.
+Only the reading is a reading, and **only the reading is scored**. Two things go
+wrong if the rest is left on the end. Every practised word would reach Saaras
+twice, the second time right after the agent had read it out loud, so the child
+would be marked on words the app had just said to them. And the answers to the
+questions are the child's **own sentences**, not the page's, so the aligner would
+line them up against the page and read them as a misreading of it. Those are the
+two things the scoring must never do.
 
 The cut is found on the **agent's own channel**, which the stereo recording
 already gives us. The agent is told to stay silent for the whole reading, and a
@@ -49,6 +54,17 @@ longer silence than anything else on the call. So:
    `practice_min_reading_gap_seconds` (20 s) long is taken to be the reading;
 3. the cut is where the agent **next starts speaking**, which is the praise.
 
+The questions on the end do not change that, and it is worth saying why the rule
+is "the longest gap" rather than "the first gap over twenty seconds". The
+question part puts more agent turns after the cut, and a child thinking about a
+*why* question can be quiet for a good while - but the agent speaks between
+every question, and a page takes well over a minute to read aloud. A thinking
+pause longer than a whole page read aloud is not a thing that happens, so the
+reading wins. `test_practice.py` builds a channel with the whole new shape of the
+call in it - greeting, 95 s of reading, praise, three practised words, two
+questions with 18 s and 25 s of thinking after them - and checks that the cut is
+still the praise.
+
 The child's channel is then kept up to that point and goes into the engine
 exactly as before: the same alignment, the same "unsure" rule, the same words
 correct per minute, measured over the reading and nothing else.
@@ -60,7 +76,7 @@ anything being thrown away, with a line on the teacher's report saying so: a
 it - the child was out, or the parent talked it through.
 
 The words the call practised are stored separately, next to the scores, and are
-never scored as reading.
+never scored as reading. So are the marks for the questions.
 
 ## 2. Writing down exactly what the child said
 
@@ -204,7 +220,126 @@ The morning list therefore shows, per child: the words **practised on the call**
 last night, the words that **improved after practice**, and an **alert naming
 the exact word** when the help has not worked yet.
 
-## 8. Honest limits
+## 8. Did the child understand it, and do they still remember it?
+
+Everything above answers *can this child say the words on the page*. It does not
+answer whether anything on the page reached them, which is the other half of
+reading more and remembering it. This is how that half is answered, and it is
+answered the same way: carefully, and never to the child's cost.
+
+### The two questions
+
+When the teacher presses Confirm, **Sarvam 105B writes two questions** from the
+text she has just confirmed, in the class's own language, each with the answer
+the page gives and the two to four words that answer really turns on:
+
+* one **what happened** question, whose answer is a fact stated on the page;
+* one **why** question, whose answer is a reason the page itself gives.
+
+No opinion questions. "Did you like the story?" cannot be marked fairly, and a
+child who answers it honestly would be marked down for it. Everything asked is
+answerable from the page alone, and `check_questions` refuses the model's reply
+outright - rather than patching it up - on any of six counts: the wrong number of
+questions, the wrong kinds or the wrong order, an empty question or answer, a
+question longer than a Class 3 child can hold in their head, a key point that is
+**not actually printed on the page**, or an expected answer less than half of
+which comes off the page. A page it will not write a fair question about simply
+has no questions that evening, and the call reads it and practises the hard words
+as before.
+
+**No question is ever written from unconfirmed text.** That is the confirm
+screen's whole safety rule, and a question is the same thing in another shape: it
+is read to the child and the child is marked on it. So `save_run_questions`
+refuses a run no teacher has confirmed, in the store rather than in the API, for
+the same reason and in the same place `approve_run` refuses to call a class on an
+unconfirmed page. The teacher then reads both questions on that screen and can
+correct either, or delete both - and deleting both is a real answer, saved as
+one.
+
+### On the call
+
+After the practice, the agent asks them one at a time, kindly. It asks the
+question as written, goes quiet, and praises whatever comes back. A child who is
+silent is asked **once** more in simpler words, and then told the answer warmly
+and moved on. It never says an answer was wrong, never gives a score, and never
+asks a third question. At the end of the call a child should not feel they have
+been tested.
+
+**The questions must fit inside the seven minutes.** If fewer than
+`min_question_seconds` (90 s) are left when the practice finishes, they are
+skipped and the teacher is told *skipped, out of time* - not that the child did
+not understand. Ninety seconds is two questions, a wait for each answer, and room
+to say the answer warmly; less than that is a child cut off mid-sentence by a
+call that hangs up, which is worse than not being asked. The agent is told to
+make that call itself, and because the docs do not say whether a prompt can
+reason about how much of a call is left, **the backend checks it too** from the
+call's own duration.
+
+### Marking the answers, after the call
+
+Each answer is compared with the expected answer and marked **understood**,
+**partly**, **not** or **unsure**, with one line the teacher can read.
+
+* The comparison is on **content words** - the key points the question turns on,
+  with the function words dropped on both sides - so a child who says the right
+  thing in their own words is understood, and "because" and "और" never earn a
+  mark. At or above `understood_share` (0.60) of what the answer turns on is
+  *understood*; at or above `partly_share` (0.25) is *partly*.
+* **Any language, including a mix.** The question is asked in the language of
+  the call; the answer may come back in Hindi, in the home language, in both, or
+  with an English word in the middle. The words are normalised the aligner's way
+  first, so a different spelling or a nukta is not a different word.
+* **A child is never marked "not" on an answer the app could not hear.** This is
+  the per-word *unsure* rule carried into comprehension. No answer in the
+  transcript, or an answer too short to be evidence, is *unsure* and counts as
+  nothing either way. A child who says in so many words that they do not know is
+  marked *not*, because that is an answer and the teacher needs to see it.
+* **We cannot tell whether a parent helped, so we do not guess.** What was said
+  is marked as what was said.
+
+The transcript it is marked against is the **original-language** one, from
+`GET /api/analytics/v1/{org}/{ws}/{app}/transcripts/{interaction_id}`, not the
+webhook's own `interaction_transcript`: that one carries `en_text`, an English
+translation, and an answer translated into English cannot be compared with an
+answer the page gives in Hindi. The agent also marks each answer live, as an
+enum, but that is a **fallback** for a call whose transcript could not be
+fetched - rougher, with no comparison behind it - and it is labelled as the
+agent's wherever it is shown.
+
+**Nothing the child said is kept.** The transcript is read while the recording is
+being scored and goes with the audio; only the mark and the one-line reason reach
+the database. There is deliberately no output variable carrying an answer.
+
+### Asking again, a day later and three days later
+
+A story the child could answer about the same evening may be gone by the
+weekend, so each story is asked about again: **once the next evening, and once
+more three evenings later**. The call opens with it, before today's reading, and
+it is always the *what happened* question - a *why* question three evenings later
+asks a seven-year-old to reason about something they may only half recall.
+
+One recall question per call. A child with two stories due is asked about the
+**older** one, because that is the one closest to being forgotten - which means
+the two recalls are two different evenings, so the teacher's page reads them off
+the child's history rather than off one call. A story is never asked about twice
+for the same evening, and a child who was not reached on the night a story was
+read is never asked about it: they never heard it.
+
+### What the teacher is told
+
+Per child, the morning list shows **understood today** and **remembered after 1
+day** / **after 3 days**. An evening is only *understood* when every question it
+could judge was understood; one *not* among them makes it *partly*.
+
+She is asked to do something about it only after **two evenings in a row** that
+the app could actually judge - `understanding_alert_evenings`, 2 by default. One
+bad evening is a tired child at eight o'clock, not a child the reading is failing
+to reach. An evening with nothing judged, or whose questions were skipped for
+time, **neither breaks the run nor lengthens it**: it is passed over, exactly as
+an unsure word is passed over in the practice alert. A *partly* breaks it, because
+the alert is for a child the reading is not reaching at all.
+
+## 9. Honest limits
 
 - The app cannot verify that the child, and not a sibling or parent, is reading, so the list is a daily practice check, not an exam.
 - Accuracy on children's voices over a phone line is the biggest risk and is measured first, on real recordings, before anything else is built. The measured accuracy is reported honestly in the submission.
@@ -226,6 +361,23 @@ the exact word** when the help has not worked yet.
   words, whether `practised_words` comes back as a list or a string, and whether
   a whole page fits in an agent variable at all, can only be settled on the first
   real call. `agent/reading_agent.yaml` says the same.
+- **The questions are rougher than the reading, and rougher on purpose.** The
+  answers are marked by comparing content words, not by a model: the one paid
+  call this whole feature makes is the 105B call that writes the questions. So a
+  child who answers correctly in words that share nothing with the page can be
+  marked *partly* rather than *understood*. The thresholds are set to make that
+  the direction it errs in - 60% of what an answer turns on, not all of it - and
+  the *unsure* rule means the app declines to judge rather than marking a child
+  *not* when it is not confident. Marking the answers with 105B as well is the
+  obvious next thing, and it is a per-call cost rather than a per-page one, which
+  is why it is not in this version.
+- **The questions have never been through a telephone either.** Whether the agent
+  really asks exactly two, waits, asks once more in simpler words and then gives
+  the answer warmly; whether it skips them and fills in `questions_skipped`
+  rather than being cut off by the seven-minute cap; and whether `recall_question`
+  arriving empty really does make it skip the opening rather than ask a blank
+  question - all of that is prompt behaviour, unit tested in the backend and
+  unproven on a call. `agent/reading_agent.yaml` says the same.
 - **The reading/practice cut has been tested on built audio, not on a real
   recording.** Its rule is unit tested against hand-made agent channels; the
   twenty-second threshold is a judgement about how long a child takes over a page

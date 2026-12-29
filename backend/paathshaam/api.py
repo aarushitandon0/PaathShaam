@@ -23,6 +23,8 @@ The screens and the webhook, in the order a teacher meets them:
 * ``POST /api/reading``               the form: this class, this book, this page
 * ``GET  /api/runs/{id}``             the confirm and approve screens
 * ``POST /api/runs/{id}/confirm``     she has read the page: **the safety step**
+                                      and the two questions are written from it
+* ``POST /api/runs/{id}/questions``   her corrections to those two questions
 * ``POST /api/runs/{id}/approve``     **the only thing that places a call**
 * ``GET  /api/runs/{id}/report``      the morning list, needs-help first
 * ``GET  /api/runs/{id}/children/{child_id}``  one child's page, word by word
@@ -39,6 +41,10 @@ The rules this module exists to keep:
   which is Sarvam's and is guarded by its own token instead.
 * Nothing is called until ``/approve``; ``/approve`` refuses a run that was
   already approved, and refuses a page **no teacher has confirmed**.
+* The two questions the call asks are written **only from confirmed text**, and
+  only inside ``/confirm``, after the text has been saved.
+  :func:`paathshaam.store.save_run_questions` refuses an unconfirmed run, so
+  there is no route or script that can write a question from a page nobody read.
 * Every number comes from :func:`paathshaam.store.children_to_call`, so a child
   without consent is not callable through any route here.
 * A consent flag is set only by a parent's own answer on a consent call, and
@@ -132,6 +138,7 @@ from .consent_call import (
     request_consent_for_class,
 )
 from .config import REPO_ROOT, MissingAPIKey, ScoringConfig, load_env
+from .questions import PageQuestion, QuestionsRefused, write_questions
 from .demo import DemoScheduler, demo_mode_on
 from .doc_ai import PdfError, slice_one_page
 from .normalize import CALL_LANGUAGE_NAMES
@@ -177,8 +184,13 @@ from .store import (
     list_classes,
     list_runs,
     list_textbook_uploads,
+    QUESTIONS_SOURCE_MODEL,
+    QUESTIONS_SOURCE_TEACHER,
+    question_row_to_dict,
+    question_rows,
     register_row_to_dict,
     register_upload_detail,
+    save_run_questions,
     reschedule_run,
     save_register_upload,
     stop_child,
@@ -1568,6 +1580,9 @@ def confirm(
             f"{teacher.display_name} corrected the text Document AI read "
             f"before confirming it",
         )
+
+    questions, question_notes = _write_questions(db, confirmed, school_class)
+
     return {
         "run": confirmed.to_dict(),
         "confirmed": True,
@@ -1575,6 +1590,162 @@ def confirm(
         "edited": changed,
         "word_count": len(confirmed.passage_text.split()),
         "notes": notes,
+        # The two questions the call will ask about this page, for her to read
+        # and correct on this same screen before she approves anything.
+        "questions": questions,
+        "question_notes": question_notes,
+    }
+
+
+def _write_questions(
+    db: sqlite3.Connection, run: Any, school_class: Any
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Ask Sarvam 105B for this page's two questions, and store them.
+
+    Called from ``/confirm`` and from nowhere else, **after** the text has been
+    saved, so a question can only ever come from text a teacher has read: the
+    store refuses an unconfirmed run outright, and this is the only caller.
+
+    A failure here never fails the confirmation.  The page is confirmed, the
+    calls can still go out, and the evening simply has no questions on it - the
+    reading and the practice are the core loop and the questions are the new
+    half, so a model that is down or a page no fair question can be asked about
+    costs the class its questions and nothing else.  The reason is handed back
+    for the screen to show in plain words.
+    """
+    language = run.language_code or school_class.language_code
+    try:
+        written = write_questions(
+            run.passage_text,
+            scoring_config(),
+            language_name=CALL_LANGUAGE_NAMES.get(language, ""),
+        )
+    except QuestionsRefused as exc:
+        add_run_note(db, run.id, f"no questions for this page: {exc}")
+        return [], [str(exc), *exc.problems]
+    except (SarvamCallFailed, MissingAPIKey) as exc:
+        add_run_note(db, run.id, f"no questions for this page: {exc}")
+        return [], [
+            "The two questions could not be written for this page, so tonight's "
+            "calls will read the page and practise the hard words without "
+            f"asking about it: {exc}"
+        ]
+
+    save_run_questions(db, run.id, written, source=QUESTIONS_SOURCE_MODEL)
+    add_run_note(
+        db,
+        run.id,
+        f"Sarvam 105B wrote {len(written)} questions about page {run.page} "
+        "from the text that was confirmed",
+    )
+    return [
+        question_row_to_dict(row) for row in question_rows(db, run.id)
+    ], []
+
+
+@app.post("/api/runs/{run_id}/questions")
+def save_questions(
+    run_id: int,
+    payload: dict[str, Any] = Body(...),
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """Her corrections to the two questions, from the confirm screen.
+
+    What she sends is what the call asks and what each answer is marked against,
+    exactly as the passage she confirms is what the child is scored against.
+    Every question she touches is stored as hers, so the morning list never
+    claims Sarvam 105B wrote her words.
+
+    An empty list is a real answer and is saved as one: a teacher who deletes
+    both questions has said "do not ask my class anything tonight", and the call
+    then reads the page and practises the hard words and nothing else.
+    """
+    try:
+        run = get_run(db, run_id, teacher.id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    if run.approved:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"run {run_id} was approved at {run.approved_at}, so its "
+                "questions can no longer be changed: the calls have gone out "
+                "with the questions that were saved then."
+            ),
+        )
+
+    raw = payload.get("questions")
+    if not isinstance(raw, list):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "questions must be a list",
+                "hint": "Send the two questions as they appear on the screen.",
+            },
+        )
+
+    before = {
+        int(row["position"]): (row["question"], row["expected_answer"])
+        for row in question_rows(db, run_id)
+    }
+
+    questions: list[PageQuestion] = []
+    for position, item in enumerate(raw):
+        if not isinstance(item, dict):
+            continue
+        question = PageQuestion.from_dict(item)
+        if not question.question.strip() or not question.expected_answer.strip():
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error": f"question {position + 1} is missing its question "
+                    "or its answer",
+                    "hint": (
+                        "A question with no answer cannot be marked, so it is "
+                        "not asked. Fill both in, or delete the question."
+                    ),
+                },
+            )
+        was = before.get(position)
+        question.edited = was is None or (
+            question.question.strip() != was[0]
+            or question.expected_answer.strip() != was[1]
+        )
+        questions.append(question)
+
+    try:
+        saved = save_run_questions(
+            db, run_id, questions, source=QUESTIONS_SOURCE_TEACHER
+        )
+    except PassageNotConfirmed as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except StoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    edited = [q for q in questions if q.edited]
+    if edited:
+        add_run_note(
+            db,
+            run_id,
+            f"{teacher.display_name} corrected "
+            f"{len(edited)} of tonight's {saved} questions",
+        )
+    if not saved:
+        add_run_note(
+            db,
+            run_id,
+            f"{teacher.display_name} removed tonight's questions, so the call "
+            "will read the page and practise the hard words without asking "
+            "about it",
+        )
+
+    return {
+        "run_id": run_id,
+        "saved": saved,
+        "edited": len(edited),
+        "questions": [question_row_to_dict(row) for row in question_rows(db, run_id)],
     }
 
 

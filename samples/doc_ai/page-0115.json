@@ -1,0 +1,89 @@
+{
+  "_comment": [
+    "DEMO DATA. The real Document AI Parse result for printed page 115 of",
+    "the Class 3 Hindi reader, saved from a real run so the static demo can",
+    "show the confirm screen without an API key and without the PDF, which",
+    "is not ours to redistribute (see textbooks/README.md).",
+    "",
+    "These are Document AI's own blocks, in its own reading order, with its",
+    "own layout tags - not retyped and not tidied. paathshaam.passage_clean",
+    "turns them into the passage the demo shows, with the real cleanup.",
+    "",
+    "Written once by hand from textbooks/uploads/.cache/upload-1/, which is",
+    "git-ignored. Nothing here is a child's name, number or voice."
+  ],
+  "book_name": "Class 3 Hindi, Veena, Unit 4",
+  "printed_page": 115,
+  "pdf_page": 2,
+  "first_printed_page": 114,
+  "page_count": 8,
+  "language_code": "hi-IN",
+  "doc_ai_model": "sarvam-vision-v1",
+  "parsed_at": "2026-12-29T10:55:04+00:00",
+  "blocks": [
+    {
+      "text": "किसान ने आलू बो दिए। उपज हुई तो भालू को पत्ते खाने को मिले।\nभालू चिढ़कर रह गया।",
+      "layout_tag": "headline",
+      "reading_order": 1,
+      "page_num": 1,
+      "block_id": "p1-b1",
+      "confidence": null
+    },
+    {
+      "text": "भालू चिढ़कर रह गया।",
+      "layout_tag": "image",
+      "reading_order": 2,
+      "page_num": 1,
+      "block_id": "p1-b2",
+      "confidence": null
+    },
+    {
+      "text": "अगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी\nऔर ऊपर की तुम्हारी।”",
+      "layout_tag": "paragraph",
+      "reading_order": 3,
+      "page_num": 1,
+      "block_id": "p1-b3",
+      "confidence": null
+    },
+    {
+      "text": "इस बार किसान ने गेहूँ बो दिया। जब उपज हुई\nतो किसान को मिले चमकीले गेहूँ। भालू को मिलीं\nकेवल जड़ें। भालू खीझकर रह गया।",
+      "layout_tag": "paragraph",
+      "reading_order": 4,
+      "page_num": 1,
+      "block_id": "p1-b4",
+      "confidence": null
+    },
+    {
+      "text": "This image contains a cartoon illustration of a man and a bear. The man is bending over, holding a basket of food, while the bear is sitting on the ground, holding a piece of food. There is a tree and a musical instrument in the background. The text at the bottom of the image reads \"इकाई 4 - अपना-अपना काम 115\".",
+      "layout_tag": "image",
+      "reading_order": 5,
+      "page_num": 1,
+      "block_id": "p1-b5",
+      "confidence": null
+    },
+    {
+      "text": "इकाई 4 – अपना-अपना काम",
+      "layout_tag": "footer",
+      "reading_order": 6,
+      "page_num": 1,
+      "block_id": "p1-b6",
+      "confidence": null
+    },
+    {
+      "text": "115",
+      "layout_tag": "page-number",
+      "reading_order": 7,
+      "page_num": 1,
+      "block_id": "p1-b7",
+      "confidence": null
+    },
+    {
+      "text": "Reprint 2026-27",
+      "layout_tag": "footer",
+      "reading_order": 8,
+      "page_num": 1,
+      "block_id": "p1-b8",
+      "confidence": null
+    }
+  ]
+}

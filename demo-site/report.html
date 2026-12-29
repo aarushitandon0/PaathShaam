@@ -14,7 +14,7 @@
 <header class="site">
   <h1><a href="app.html">पाठशाम</a></h1>
   <p>Who to sit with today, and on which words.</p>
-  <nav><a href="app.html">Tonight</a> <a href="index.html">What this is</a></nav>
+  <nav><a href="app.html">Tonight</a> <a href="landing.html">What this is</a></nav>
 </header>
 
 <main>
@@ -49,6 +49,7 @@
     <div><dt>Didn't pick up</dt><dd id="f-quiet">—</dd></div>
     <div><dt>On track</dt><dd id="f-track">—</dd></div>
     <div><dt>Help hasn't worked</dt><dd id="f-alerts">—</dd></div>
+    <div><dt>Didn't follow it</dt><dd id="f-understanding">—</dd></div>
   </dl>
 
   <ol class="report" id="rows"></ol>
@@ -94,6 +95,33 @@
       this page say <em>help hasn't worked yet</em> and name the word, because
       that is the point at which the teacher is the one who has to step in. A
       word the app would not judge never counts as still wrong.
+    </p>
+  </section>
+  <section class="card">
+    <header><h3>Did the child understand it, and do they remember it?</h3></header>
+    <p class="muted">
+      Reading a page aloud shows that a child can say the words. It does not show
+      that anything on the page reached them. So after the practice, the call
+      asks two short questions about the page — one about what happened, one
+      about why — one at a time, in your class's own language. A child who is
+      silent is asked again in simpler words, then told the answer warmly. The
+      call never says an answer was wrong, and never gives a score.
+    </p>
+    <p class="muted">
+      Each row shows <em>understood today</em>. An answer in the child's own
+      words counts, and so does an answer in any language or a mix of them. An
+      answer the app could not hear clearly is <b>unsure</b>, never <b>not</b> —
+      the same rule the words follow. A call that ran out of its seven minutes
+      says <em>skipped, out of time</em> rather than marking the child at all.
+    </p>
+    <p class="muted">
+      And a story is asked about again: once the next evening, and once more
+      three evenings later, which is what <em>remembered after 1 day</em> and
+      <em>after 3 days</em> are. This page says <em>didn't follow it</em> and
+      names the questions only after
+      <b id="understanding-evenings">two</b> evenings in a row that the app could
+      actually judge, because one bad evening is a tired child at eight o'clock,
+      not a child the reading is failing to reach.
     </p>
   </section>
 </main>
@@ -189,6 +217,11 @@ function reportRow(row) {
      worked. The alert is the only one of the three that asks anything of her. */
   const practice = practiceLines(row);
   if (practice) { summary.appendChild(practice); }
+
+  /* Whether any of the page reached the child, and whether an older story is
+     still there. */
+  const understanding = understandingLines(row);
+  if (understanding) { summary.appendChild(understanding); }
 
   const hint = document.createElement('span');
   hint.className = 'open-hint';
@@ -291,6 +324,148 @@ function practiceLines(row) {
   return box;
 }
 
+/** What each mark is called on the page, and how worried she should be. */
+const MARK_WORDS = {
+  understood: 'understood it',
+  partly: 'understood part of it',
+  not: "didn't follow it",
+  unsure: 'too unclear to judge',
+  skipped: 'not asked',
+};
+
+/** One "understood today" or "remembered after N days" line. */
+function understandingLine(kind, label, mark, why) {
+  const line = document.createElement('div');
+  line.className = 'understanding-line';
+  line.dataset.kind = kind;
+  line.dataset.mark = mark;
+
+  const name = document.createElement('span');
+  name.className = 'label';
+  name.textContent = label;
+  line.appendChild(name);
+
+  const value = document.createElement('span');
+  value.className = 'mark';
+  value.textContent = MARK_WORDS[mark] || mark;
+  line.appendChild(value);
+
+  if (why) {
+    const reason = document.createElement('span');
+    reason.className = 'why';
+    reason.textContent = why;
+    line.appendChild(reason);
+  }
+  return line;
+}
+
+/** The understanding lines for one child, or null when nothing was asked. */
+function understandingLines(row) {
+  const today = row.understood_today || '';
+  const after1 = row.remembered_after_1_day || '';
+  const after3 = row.remembered_after_3_days || '';
+  const skipped = row.questions_skipped || '';
+
+  /* Nothing asked and nothing skipped: this child's evening had no questions,
+     so the row says nothing rather than showing an empty verdict. */
+  if (!(row.understanding_questions || []).length && !skipped) { return null; }
+
+  const box = document.createElement('div');
+  box.className = 'understanding-lines';
+
+  if (skipped) {
+    box.appendChild(understandingLine(
+      'skipped', 'understood today', 'skipped',
+      `The questions were ${skipped}. Nothing about this child was decided.`,
+    ));
+  } else if (today) {
+    box.appendChild(understandingLine(
+      'today', 'understood today', today,
+      row.understanding_alert
+        ? `${row.not_understood_in_a_row} evenings running now. Sit with this `
+          + 'child on the story itself, not only on the words.'
+        : '',
+    ));
+  }
+  if (after1) {
+    box.appendChild(understandingLine(
+      'recall', 'remembered after 1 day', after1, '',
+    ));
+  }
+  if (after3) {
+    box.appendChild(understandingLine(
+      'recall', 'remembered after 3 days', after3, '',
+    ));
+  }
+  return box;
+}
+
+/** Each question, its answer, and the one line saying how it was marked. */
+function questionMarks(child) {
+  const asked = child.understanding_questions || [];
+  const recalls = child.recall_questions || {};
+  const every = [
+    ...asked.map((q) => ['today', q]),
+    ...Object.entries(recalls).map(([days, q]) => [`after ${days} day(s)`, q]),
+  ];
+  if (!every.length) { return null; }
+
+  const list = document.createElement('ul');
+  list.className = 'question-marks';
+  every.forEach(([when, question]) => {
+    const item = document.createElement('li');
+    item.dataset.mark = question.mark;
+
+    const head = document.createElement('div');
+    head.className = 'question-head';
+    const kind = document.createElement('span');
+    kind.className = 'pill';
+    kind.textContent = question.label || question.kind || '';
+    const mark = document.createElement('span');
+    mark.className = 'mark';
+    mark.textContent = MARK_WORDS[question.mark] || question.mark;
+    const where = document.createElement('span');
+    where.className = 'muted';
+    where.textContent = question.story_page && when !== 'today'
+      ? `${when} · page ${question.story_page}`
+      : when;
+    head.append(kind, mark, where);
+    item.appendChild(head);
+
+    const text = document.createElement('p');
+    text.className = 'asked';
+    text.textContent = question.question;
+    item.appendChild(text);
+
+    const expected = document.createElement('p');
+    expected.className = 'muted';
+    expected.textContent = `The page says: ${question.expected_answer}`;
+    item.appendChild(expected);
+
+    if (question.reason) {
+      const why = document.createElement('p');
+      why.className = 'why';
+      why.textContent = question.reason;
+      item.appendChild(why);
+    }
+
+    /* Where the mark came from. The after-call comparison is the ordinary one
+       and needs no label; the agent's own mid-call mark, and a made-up demo
+       one, must never look like it. */
+    if (question.source && question.source !== 'transcript') {
+      const from = document.createElement('span');
+      from.className = 'pill demo';
+      from.textContent = question.source === 'agent'
+        ? 'marked by the call itself'
+        : `${question.source} mark`;
+      item.appendChild(from);
+    }
+
+    list.appendChild(item);
+  });
+  return list;
+}
+
 /** Tonight's page for one child, every word marked. */
 function childDetail(child) {
   const fragment = document.createDocumentFragment();
@@ -336,6 +511,20 @@ function childDetail(child) {
     const heading = document.createElement('h4');
     heading.textContent = 'What the call did about the hard words';
     fragment.append(heading, practice);
+  }
+
+  const marks = questionMarks(child);
+  if (marks) {
+    const heading = document.createElement('h4');
+    heading.textContent = 'What the call asked, and what came back';
+    fragment.append(heading, marks);
+  } else if (child.questions_skipped) {
+    const heading = document.createElement('h4');
+    heading.textContent = 'What the call asked';
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = `The questions were ${child.questions_skipped}.`;
+    fragment.append(heading, note);
   }
 
   if (child.practice_words && child.practice_words.length) {
@@ -409,6 +598,14 @@ async function load() {
   document.getElementById('f-quiet').textContent = counts["didn't pick up"] ?? 0;
   document.getElementById('f-track').textContent = counts['on track'] ?? 0;
   document.getElementById('f-alerts').textContent = (report.alerts || []).length;
+  document.getElementById('f-understanding').textContent =
+    (report.understanding_alerts || []).length;
+  const askedEvenings = document.getElementById('understanding-evenings');
+  if (askedEvenings) {
+    const many = report.understanding_alert_evenings || 2;
+    askedEvenings.textContent =
+      { 1: 'one', 2: 'two', 3: 'three' }[many] || String(many);
+  }
 
   const list = document.getElementById('rows');
   list.innerHTML = '';

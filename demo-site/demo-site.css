@@ -56,6 +56,68 @@
 
 .demo-site-note a { color: inherit; font-weight: 600; }
 
+/* The demo login, printed on the sign-in screen where a judge will see it.
+   The password is public on purpose and says so. */
+.demo-site-login {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  background: var(--card-sunk, #f2ecdd);
+  border-left: 2px solid var(--quiet, #8a6a14);
+  border-radius: 2px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.demo-site-login code {
+  font-size: 0.95em;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--paper, #fdfaf1);
+  border: 1px solid var(--line, #e2d9c2);
+}
+
+/* What Document AI read off the page, in the space the page image fills in the
+   real app. Kept blocks read as the passage; dropped ones are struck through,
+   because what the cleanup throws away is as worth seeing as what it keeps. */
+.demo-site-blocks { font-size: 0.9rem; }
+
+.demo-site-block-list {
+  margin: 10px 0 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.demo-site-block-list > li {
+  padding: 8px 10px;
+  border-left: 3px solid var(--correct, #2b7a4b);
+  background: var(--card-sunk, #f2ecdd);
+  border-radius: 2px;
+}
+
+.demo-site-block-list > li[data-kept="no"] {
+  border-left-color: var(--unsure, #737373);
+  opacity: 0.75;
+}
+
+.demo-site-block-list > li[data-kept="no"] p {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.demo-site-block-list p {
+  margin: 6px 0 0;
+  font-family: var(--font-read, Georgia, serif);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.demo-site-block-list .pill { margin-right: 8px; }
+
 @media (max-width: 560px) {
   .demo-site-banner { font-size: 0.8rem; }
 }

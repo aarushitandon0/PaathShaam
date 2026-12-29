@@ -1,5 +1,5 @@
 {
-  "book_name": "",
+  "book_name": "Class 3 Hindi, Veena, Unit 4",
   "call_date": "29 Dec 2026",
   "class": {
     "class_number": 3,
@@ -9,13 +9,13 @@
     "name": "Class 3B",
     "school_name": "Zilla Parishad School",
     "section": "B",
-    "teacher_id": null,
+    "teacher_id": 1,
     "teacher_name": "Sunita madam"
   },
   "confirmed": true,
-  "confirmed_at": "2026-12-29T16:11:37",
+  "confirmed_at": "2026-12-29T18:05:25",
   "demo": true,
-  "extracted_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+  "extracted_text": "अगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
   "not_called": [
     {
       "class_id": 1,
@@ -32,47 +32,76 @@
     }
   ],
   "notes": [
-    "the demo site stands in for Sarvam 105B here, so no key is needed",
-    "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page."
+    "demo data: Document AI Parse really did read this page, on 2026-12-29T10:55:04+00:00, and its blocks were saved so this demo can be rebuilt with no API key and without the textbook PDF. The text beside the page is produced from those blocks by the real cleanup.",
+    "the cleanup dropped 6 of Document AI's 8 blocks before the child sees the page - the heading, the figure descriptions, the unit footer, the page number and the reprint line. The confirm screen shows all of them, kept and dropped alike."
   ],
-  "passage_is_sample": true,
-  "passage_source": "sample:hindi_class3_baag.txt",
-  "passage_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+  "passage_is_sample": false,
+  "passage_source": "upload",
+  "passage_text": "किसान ने आलू बो दिए। उपज हुई तो भालू को पत्ते खाने को मिले। भालू चिढ़कर रह गया।\n\nअगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
+  "questions": [
+    {
+      "edited": false,
+      "expected_answer": "गेहूँ",
+      "id": 7,
+      "key_points": [
+        "गेहूँ"
+      ],
+      "kind": "what_happened",
+      "position": 0,
+      "question": "अगली बार किसान ने क्या बोया?",
+      "run_id": 1,
+      "source": "demo"
+    },
+    {
+      "edited": false,
+      "expected_answer": "गेहूँ बोया",
+      "id": 8,
+      "key_points": [
+        "गेहूँ",
+        "जड़ें"
+      ],
+      "kind": "why",
+      "position": 1,
+      "question": "भालू को केवल जड़ें क्यों मिलीं?",
+      "run_id": 1,
+      "source": "demo"
+    }
+  ],
   "run": {
     "approved": false,
     "approved_at": null,
     "book_id": "",
-    "book_name": "",
+    "book_name": "Class 3 Hindi, Veena, Unit 4",
     "call_at": "2026-12-29T19:00",
     "call_time_label": "7:00 pm",
     "campaign_id": null,
     "class_id": 1,
     "confirmed": true,
-    "confirmed_at": "2026-12-29T16:11:37",
-    "confirmed_by": null,
-    "created_at": "2026-12-29T16:11:37",
+    "confirmed_at": "2026-12-29T18:05:25",
+    "confirmed_by": 1,
+    "created_at": "2026-12-29T18:05:24",
     "demo": true,
-    "extracted_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+    "extracted_text": "अगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
     "id": 1,
     "language_code": "hi-IN",
     "notes": [
-      "the demo site stands in for Sarvam 105B here, so no key is needed",
-      "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page."
+      "demo data: Document AI Parse really did read this page, on 2026-12-29T10:55:04+00:00, and its blocks were saved so this demo can be rebuilt with no API key and without the textbook PDF. The text beside the page is produced from those blocks by the real cleanup.",
+      "the cleanup dropped 6 of Document AI's 8 blocks before the child sees the page - the heading, the figure descriptions, the unit footer, the page number and the reprint line. The confirm screen shows all of them, kept and dropped alike."
     ],
-    "page": 32,
-    "passage_source": "sample:hindi_class3_baag.txt",
-    "passage_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+    "page": 115,
+    "passage_source": "upload",
+    "passage_text": "किसान ने आलू बो दिए। उपज हुई तो भालू को पत्ते खाने को मिले। भालू चिढ़कर रह गया।\n\nअगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
     "status": "draft",
     "subject": "Hindi",
-    "transcript": "Class 3B, Hindi, page 32, aaj shaam saat baje",
-    "upload_id": null
+    "transcript": "",
+    "upload_id": 1
   },
   "run_id": 1,
   "to_call": [
     {
       "class_id": 1,
       "consent": true,
-      "consent_at": "2026-12-29T16:11:37",
+      "consent_at": "2026-12-29T18:05:24",
       "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
       "id": 1,
       "language_code": "hi-IN",
@@ -85,7 +114,7 @@
     {
       "class_id": 1,
       "consent": true,
-      "consent_at": "2026-12-29T16:11:37",
+      "consent_at": "2026-12-29T18:05:24",
       "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
       "id": 2,
       "language_code": "hi-IN",
@@ -98,7 +127,7 @@
     {
       "class_id": 1,
       "consent": true,
-      "consent_at": "2026-12-29T16:11:37",
+      "consent_at": "2026-12-29T18:05:24",
       "consent_note": "made up for the public demo: there was no consent call and no parent. The number is a reserved placeholder and this demo places no calls.",
       "id": 3,
       "language_code": "hi-IN",
@@ -109,6 +138,6 @@
       "why_not_called": ""
     }
   ],
-  "upload_id": null,
-  "word_count": 66
+  "upload_id": 1,
+  "word_count": 61
 }

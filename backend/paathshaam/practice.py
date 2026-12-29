@@ -1,16 +1,29 @@
 """Cutting the reading off the practice, and choosing the words to practise.
 
-From this version on, a reading call does not end when the child says "हो गया".
-The agent praises the child, then practises up to three of the words they found
-hard - it says each word, the child repeats it, the agent praises them again -
-and only then says goodbye.  So one recording now holds two different things:
+A reading call does not end when the child says "हो गया".  The agent praises the
+child, practises up to three of the words they found hard, then asks two short
+questions about the page to see whether any of it reached them, and only then
+says goodbye.  So one recording holds several different things, in this order:
 
-    [greeting] [the child reads the page] [praise] [practice] [goodbye]
+    [recall question] [the child reads the page] [praise] [practice]
+    [two questions about the page] [goodbye]
 
-Only the first of those is a reading, and only the first may be scored.  If the
-practice were left on the end of the recording, every practised word would reach
-Saaras twice and the child would be marked on words the *agent* had just read to
-them, which is the one thing the scoring engine must never do.
+Only the reading is a reading, and only the reading may be scored.  If what
+follows it were left on the end of the recording, every practised word would
+reach Saaras twice and the child would be marked on words the *agent* had just
+read to them, which is the one thing the scoring engine must never do - and the
+answers to the questions, which are the child's own sentences and not the
+page's, would be aligned against the page as though they were a misread of it.
+
+Since the call started asking whether the child understood the page, there is
+more after the cut than there used to be: the praise, the practice, two
+questions and their answers, and - when the child read a page on an earlier
+evening - one recall question *before* the reading.  None of that changes where
+the cut is.  The reading is still the longest silence on the agent's channel,
+and it still cannot be anything else: a page takes well over a minute to read
+aloud, while the agent speaks between every question and a child thinking about
+one is quiet for seconds.  ``test_practice.py`` proves this on a built channel
+that has the whole new shape of the call in it.
 
 **How the cut is found.**  The agent's prompt makes it stay silent for the whole
 reading, and a textbook page takes well over a minute, so on the agent's own
@@ -144,6 +157,10 @@ def practice_start_from_spans(
     there is no reading-shaped gap to cut at and the recording must be scored
     whole.  A silence at the very end of the call is not a reading either: the
     agent has to come *back* for there to be practice to cut off.
+
+    Two gaps of exactly the same length are broken in favour of the **earlier**
+    one, because the reading always comes before the praise, the practice and
+    the questions: on a tie the earlier gap is the one that can be the reading.
     """
     if len(agent_spans) < 2:
         return None
@@ -181,8 +198,8 @@ def find_cut(
             note=(
                 f"the recording has only {channels} channel(s), so the agent's "
                 "voice could not be found and the reading could not be cut off "
-                "from the practice at the end of the call; the whole recording "
-                "was scored"
+                "from the practice and the questions at the end of the call; "
+                "the whole recording was scored"
             ),
         )
 
@@ -199,14 +216,15 @@ def find_cut(
         note = (
             "the agent never went quiet for "
             f"{config.practice_min_reading_gap_seconds:.0f}s on its own channel, "
-            "so no reading was found to cut the practice off from; the whole "
+            "so no reading was found to cut the practice and the questions "
+            "off from; the whole "
             "recording was scored"
         )
     else:
         note = (
             f"the reading was cut at {start:.1f}s, where the agent starts "
-            "speaking again after the page; the praise and the practice after "
-            "that point were not scored as reading"
+            "speaking again after the page; the praise, the practice and the "
+            "questions after that point were not scored as reading"
         )
 
     return ReadingCut(

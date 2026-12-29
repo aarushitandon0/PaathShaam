@@ -26,9 +26,13 @@ Four rules this module exists to keep:
   then read
   back every byte written and refuse the export if they find an API key, a
   ``.env`` value, or any run of digits long enough to be a phone number.
-* **No key is needed.**  Sarvam 105B is stood in for by
-  :func:`local_understand`, which knows the one sentence the demo says, and the
-  passage falls back to ``samples/`` the way demo mode already does.
+* **No key is needed.**  Sarvam 105B is stood in for twice - by
+  :func:`local_understand`, which knows the one sentence the demo says, and by
+  :data:`DEMO_QUESTIONS`, which is the two questions it would write about each
+  of the demo's two pages, written out by hand and then put through
+  :func:`paathshaam.questions.check_questions`, the very same validator a
+  model's questions go through.  The passage falls back to ``samples/`` the way
+  demo mode already does.
 * **Nothing is dressed up as real.**  Every reading carries the ``source`` the
   app gave it - ``simulated``, or ``recording`` when a saved reading in
   ``samples/readings/`` was scored by the real engine - and the screens label
@@ -51,25 +55,36 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from .bookshelf import PassageRefused, check_passage
 from .calls import schedule_tonight
 from .config import REPO_ROOT, ScoringConfig
 from .demo import DemoScheduler
 from .report import child_detail, morning_report
 from .score import _enable_ansi_and_utf8
-from .seed import seed_demo_class
+from .seed import seed_demo_class, seed_demo_teacher
+from .passage_clean import clean_blocks
+from .doc_ai import blocks_from_dicts
+from .questions import PageQuestion, check_questions
 from .store import (
+    QUESTIONS_SOURCE_DEMO,
+    add_textbook_upload,
+    confirm_passage,
     list_textbook_uploads,
     connect,
     create_run,
     consent_states,
     get_class,
+    get_run,
     latest_register_upload,
     list_children,
     list_classes,
     list_runs,
+    question_row_to_dict,
+    question_rows,
+    save_run_questions,
     set_consent,
 )
-from .tonight import plan_for_run, plan_tonight
+from .tonight import SOURCE_UPLOAD, plan_for_run
 from .understand import TeacherRequest
 
 #: Where the static demo is written.
@@ -85,13 +100,29 @@ FRONTEND_DIR = REPO_ROOT / "frontend"
 #: child's voice is ever committed or deployed.
 SAMPLE_READINGS_DIR = REPO_ROOT / "samples" / "readings"
 
-#: The sentence the demo teacher says.
-DEMO_SENTENCE = "Class 3B, Hindi, page 32, aaj shaam saat baje"
+#: The page the whole demo is built on: **printed page 115**, the farmer and
+#: the bear, out of the Class 3 Hindi reader the teacher uploaded.
+#:
+#: Everything about it is real and saved rather than made up. The blocks in
+#: ``samples/doc_ai/page-0115.json`` are Document AI Parse's own output from a
+#: real run, in its own reading order and with its own layout tags; the two
+#: questions in ``questions-0115.json`` are what Sarvam 105B actually wrote
+#: about that page. Both were saved so this export needs **no API key and no
+#: PDF** - the PDF is not ours to redistribute, and is git-ignored.
+DEMO_PAGE = 115
+DOC_AI_DIR = REPO_ROOT / "samples" / "doc_ai"
+DEMO_PARSE_FILE = DOC_AI_DIR / f"page-{DEMO_PAGE:04d}.json"
+DEMO_QUESTIONS_FILE = DOC_AI_DIR / f"questions-{DEMO_PAGE:04d}.json"
+
+#: The sentence the demo teacher says. Kept because `/api/understand` is still
+#: part of the app, even though this build takes the form route instead.
+DEMO_SENTENCE = f"Class 3B, Hindi, page {DEMO_PAGE}, aaj shaam saat baje"
 
 #: The one page that is copied in, and the files each screen needs beside it.
-#: ``login.html`` is here because the static demo has a sign-in screen of its
-#: own: it signs into the seeded demo account and nothing else, and it exists so
-#: that what a visitor sees is the app as a teacher meets it, sign-in and all.
+#: ``login.html`` is written twice - as itself and as ``index.html``, which is
+#: where the demo opens - because the first thing a teacher meets is the sign-in,
+#: and so a judge walks the same path she walks. It signs into the seeded demo
+#: account and nothing else.
 PAGES = (
     "landing.html",
     "login.html",
@@ -271,6 +302,85 @@ def _register(connection: sqlite3.Connection, class_id: int) -> dict[str, Any]:
     return register_upload_detail(connection, int(upload["id"]))
 
 
+def _confirm_reply(
+    connection: sqlite3.Connection, run_id: int, teacher: Any
+) -> dict[str, Any]:
+    """What ``POST /api/runs/{id}/confirm`` answers, for the demo to carry on.
+
+    The same shape the route returns, built from the run this export really did
+    confirm - including the two questions, because confirming is what produces
+    them and the screen shows them next.
+    """
+    run = get_run(connection, run_id)
+    return {
+        "run": run.to_dict(),
+        "confirmed": True,
+        "confirmed_by": teacher.display_name,
+        "edited": False,
+        "word_count": len(run.passage_text.split()),
+        "notes": [
+            "demo data: this reply was saved when the demo was built. Nothing "
+            "was changed by pressing Confirm just now, because there is no "
+            "server here - but this is the reply the real route gives."
+        ],
+        "questions": [
+            question_row_to_dict(row) for row in question_rows(connection, run_id)
+        ],
+        "question_notes": [],
+    }
+
+
+def _questions_reply(
+    connection: sqlite3.Connection, run_id: int
+) -> dict[str, Any]:
+    """What ``POST /api/runs/{id}/questions`` answers."""
+    rows = question_rows(connection, run_id)
+    return {
+        "run_id": run_id,
+        "saved": len(rows),
+        "edited": 0,
+        "questions": [question_row_to_dict(row) for row in rows],
+    }
+
+
+def _page_blocks(parse: dict) -> dict[str, Any]:
+    """What Document AI read off the page, for the confirm screen to show.
+
+    The real app puts the **page itself** beside the text here, served by id
+    through a route that checks her session. A static demo has no server and no
+    PDF to serve, so it shows the next most useful true thing: Document AI's own
+    blocks, in its own reading order, with the layout tag it gave each one and
+    whether the cleanup kept it or dropped it. A visitor can see exactly what
+    was read and what was thrown away before the child sees the page.
+    """
+    kept = clean_blocks(blocks_from_dicts(parse["blocks"]))
+    dropped = {d.text.strip(): d.reason for d in kept.dropped}
+    return {
+        "demo_data": True,
+        "book_name": parse["book_name"],
+        "printed_page": parse["printed_page"],
+        "pdf_page": parse.get("pdf_page"),
+        "doc_ai_model": parse.get("doc_ai_model"),
+        "parsed_at": parse.get("parsed_at"),
+        "note": (
+            "This is the real Document AI Parse result for this page, saved from "
+            "a real run. The printed page itself is not shown here: the textbook "
+            "PDF is not ours to redistribute, and this demo has no server to "
+            "serve it from. In the app the page image sits in this space."
+        ),
+        "blocks": [
+            {
+                "reading_order": block["reading_order"],
+                "layout_tag": block["layout_tag"],
+                "text": block["text"],
+                "kept": block["text"].strip() not in dropped,
+                "dropped_because": dropped.get(block["text"].strip(), ""),
+            }
+            for block in sorted(parse["blocks"], key=lambda b: b["reading_order"])
+        ],
+    }
+
+
 def _runs(connection: sqlite3.Connection) -> dict[str, Any]:
     labels = {c.id: c.label for c in list_classes(connection)}
     return {
@@ -279,6 +389,175 @@ def _runs(connection: sqlite3.Connection) -> dict[str, Any]:
             for run in list_runs(connection)
         ]
     }
+
+
+def load_demo_parse() -> dict:
+    """The saved Document AI Parse result for page 115."""
+    if not DEMO_PARSE_FILE.exists():
+        raise ExportRefused(
+            f"{DEMO_PARSE_FILE} is missing. It is the saved Document AI result "
+            "the demo's confirm screen is built from; without it the export "
+            "would need an API key and the textbook PDF."
+        )
+    return json.loads(DEMO_PARSE_FILE.read_text(encoding="utf-8"))
+
+
+def local_read_page(parse: dict) -> Any:
+    """Stand in for Document AI Parse, from the saved blocks of a real run.
+
+    Only the *call* is stood in for. The blocks are Document AI's own, and they
+    go through :func:`paathshaam.passage_clean.clean_blocks` - the real cleanup,
+    which drops the page number, the unit footer, the reprint line and the
+    figure descriptions - so the text the demo shows is produced here the same
+    way it is produced on a real evening.
+    """
+    return clean_blocks(blocks_from_dicts(parse["blocks"]))
+
+
+def load_demo_questions(passage_text: str, config: ScoringConfig) -> list[PageQuestion]:
+    """The two questions Sarvam 105B wrote about page 115, checked again.
+
+    Put back through :func:`paathshaam.questions.check_questions` - the same six
+    checks any model reply goes through - against the passage this build
+    produced, so a question that would now be refused fails the export rather
+    than reaching the demo.
+    """
+    if not DEMO_QUESTIONS_FILE.exists():
+        raise ExportRefused(
+            f"{DEMO_QUESTIONS_FILE} is missing. It is what Sarvam 105B wrote "
+            "about this page, saved so the demo spends no credits."
+        )
+    payload = json.loads(DEMO_QUESTIONS_FILE.read_text(encoding="utf-8"))
+    return check_questions({"questions": payload["questions"]}, passage_text, config)
+
+
+def write_demo_questions(
+    connection: sqlite3.Connection,
+    config: ScoringConfig,
+    *,
+    run_id: int,
+    page: int,
+    passage_text: str,
+) -> list[str]:
+    """Store one evening's questions, the way ``/confirm`` stores real ones.
+
+    Through :func:`paathshaam.store.save_run_questions`, which refuses an
+    unconfirmed run - so even the export cannot write a question from a page
+    nobody confirmed.
+    """
+    questions = load_demo_questions(passage_text, config)
+    if not questions:
+        return []
+    save_run_questions(connection, run_id, questions, source=QUESTIONS_SOURCE_DEMO)
+    return [
+        f"demo data: the two questions the call asks about page {page} are what "
+        "Sarvam 105B actually wrote about it, saved from that one call and put "
+        "back through the same six checks any model reply goes through. No "
+        "model was called to build this demo."
+    ]
+
+
+def put_the_book_on_the_shelf(
+    connection: sqlite3.Connection,
+    *,
+    class_id: int,
+    teacher_id: int,
+    parse: dict,
+) -> int:
+    """The textbook the demo teacher uploaded once, as a row on her shelf.
+
+    The row carries no file: ``stored_path`` is empty on purpose, because the
+    PDF is not ours to redistribute and the static demo has no server to serve
+    it from anyway. Every screen that only needs the book's *name* and its page
+    numbering - the form on her page, the confirm screen's heading - works from
+    the row alone, and the one screen that wants the page image says plainly
+    that the demo has none.
+    """
+    return add_textbook_upload(
+        connection,
+        class_id=class_id,
+        teacher_id=teacher_id,
+        kind="pdf",
+        book_name=parse["book_name"],
+        subject="Hindi",
+        language_code=parse.get("language_code", "hi-IN"),
+        filename="",
+        stored_path="",
+        media_type="application/pdf",
+        page_count=parse.get("page_count"),
+        first_printed_page=parse.get("first_printed_page", 1),
+    )
+
+
+def plan_the_demo_page(
+    connection: sqlite3.Connection,
+    config: ScoringConfig,
+    *,
+    class_id: int,
+    upload_id: int,
+    parse: dict,
+    call_at: str,
+) -> tuple[int, Any, list[str]]:
+    """Set tonight's reading the way her own form does, from the saved parse.
+
+    This is `paathshaam.tonight.plan_from_form` with one thing swapped: Document
+    AI is not called, because its answer for this page was saved. Everything
+    after that is the real path - the real cleanup, the real
+    :func:`paathshaam.bookshelf.check_passage` refusals, the real
+    `create_run`, and a draft that starts **unconfirmed** so the confirm screen
+    has something to do.
+    """
+    page = int(parse["printed_page"])
+    passage = local_read_page(parse)
+
+    try:
+        notes = check_passage(
+            passage.text,
+            language_code=parse.get("language_code", "hi-IN"),
+            printed_page=page,
+            book_name=f'"{parse["book_name"]}"',
+            subject="Hindi",
+        )
+    except PassageRefused as exc:
+        raise ExportRefused(
+            f"the saved page {page} would be refused by check_passage: {exc}"
+        ) from exc
+
+    notes.append(
+        "demo data: Document AI Parse really did read this page, on "
+        f"{parse.get('parsed_at', 'an earlier run')}, and its blocks were saved "
+        "so this demo can be rebuilt with no API key and without the textbook "
+        "PDF. The text beside the page is produced from those blocks by the "
+        "real cleanup."
+    )
+    if passage.dropped:
+        notes.append(
+            f"the cleanup dropped {len(passage.dropped)} of Document AI's "
+            f"{len(parse['blocks'])} blocks before the child sees the page - "
+            "the heading, the figure descriptions, the unit footer, the page "
+            "number and the reprint line. The confirm screen shows all of them, "
+            "kept and dropped alike."
+        )
+
+    run_id = create_run(
+        connection,
+        class_id=class_id,
+        page=page,
+        passage_text=passage.text,
+        extracted_text=passage.text,
+        call_at=call_at,
+        subject="Hindi",
+        book_name=parse["book_name"],
+        upload_id=upload_id,
+        language_code=parse.get("language_code", "hi-IN"),
+        passage_source=SOURCE_UPLOAD,
+        demo=True,
+        # Unconfirmed, like any page off her own form: the confirm screen is
+        # the next thing she does, and the demo shows her doing it.
+        confirmed=False,
+        notes=notes,
+    )
+    return run_id, passage, notes
 
 
 #: The demo's earlier evenings: how many nights before tonight each one was,
@@ -292,7 +571,19 @@ def _runs(connection: sqlite3.Connection) -> dict[str, Any]:
 #: improved after practice, and one word the practice has not worked on yet.
 #: Changing either string reshuffles the simulated dice and the demo may then
 #: show only some of the three.
+#: Each entry is ``(nights before tonight, seed salt, page, passage file)``.
+#: A page of ``None`` means tonight's own page, which is what the two practice
+#: evenings read.  They are in this order on purpose - oldest first - because a
+#: recall question can only be asked about a story that has already been read
+#: and scored, so the farmer and the bear has to go through the demo scheduler
+#: before the evening that asks about it does.
+#: Three nights, oldest first, and the order matters: a recall question can
+#: only be asked about a story that has already been read and scored, so each
+#: evening has to go through the demo scheduler before the one that asks about
+#: it does. Three rather than two, because the three-day recall needs a story
+#: three evenings back.
 EARLIER_EVENINGS = (
+    (3, "three-nights-ago"),
     (2, "two-nights-ago"),
     (1, "night-one"),
 )
@@ -329,11 +620,18 @@ def earlier_evenings(
 
     for nights_ago, variation in EARLIER_EVENINGS:
         when = tonight - timedelta(days=nights_ago)
+        this_page = run.page
+        passage_text = run.passage_text
+        why = (
+            "one of the three evenings before tonight, built so the morning "
+            "list can show whether the practice at the end of each call worked, "
+            "and whether the story was still remembered a day and three days on"
+        )
         earlier_id = create_run(
             connection,
             class_id=class_id,
-            page=run.page,
-            passage_text=run.passage_text,
+            page=this_page,
+            passage_text=passage_text,
             call_at=when.isoformat(timespec="minutes"),
             subject=run.subject,
             book_id=run.book_id,
@@ -341,13 +639,24 @@ def earlier_evenings(
             passage_source=run.passage_source,
             demo=True,
             notes=[
-                f"{EARLIER_EVENING_LABEL}: one of the two evenings before "
-                "tonight, built so the morning list can show whether the "
-                "practice at the end of each call worked. No child read it and "
-                "no call was placed."
+                f"{EARLIER_EVENING_LABEL}: {why}. No child read it and no call "
+                "was placed."
             ],
             # A run made straight in a test has no screen to press Confirm on.
             confirmed=True,
+        )
+        # The questions have to exist before the evening is scheduled: the demo
+        # scheduler marks each child's answers as it fills the reading in, and a
+        # later evening can only ask a recall question about a story that
+        # already has questions of its own.
+        notes.extend(
+            write_demo_questions(
+                connection,
+                config,
+                run_id=earlier_id,
+                page=this_page,
+                passage_text=passage_text,
+            )
         )
         schedule_tonight(
             connection,
@@ -359,9 +668,8 @@ def earlier_evenings(
             ),
         )
         notes.append(
-            f"{EARLIER_EVENING_LABEL}: {when.strftime('%d %b')} was read as "
-            "well, so the words the call practised that night could be judged "
-            "on the next one. Nobody read it."
+            f"{EARLIER_EVENING_LABEL}: {when.strftime('%d %b')}, page "
+            f"{this_page}, was read as well. Nobody read it."
         )
     return notes
 
@@ -380,7 +688,11 @@ def run_the_flow(
     called, and a live button - rather than a run that has already gone out.
     """
     notes: list[str] = []
-    class_id = seed_demo_class(connection)
+    # Her account first, so the class is on *her* register and the confirm step
+    # can be recorded against a real teacher. The static demo signs in to this
+    # same address, and the password is printed on its own sign-in screen.
+    teacher = seed_demo_teacher(connection)
+    class_id = seed_demo_class(connection, teacher)
 
     # The seeded class is deliberately uncallable with an empty .env: its four
     # numbers are placeholders, and seed.py gives a placeholder no consent. The
@@ -397,13 +709,37 @@ def run_the_flow(
         "is the one who proves the rule, and she appears on no call list."
     )
 
-    plan = plan_tonight(
-        connection,
-        sentence=sentence,
-        config=config,
-        demo=True,
-        understand=local_understand,
+    # The book she uploaded once, and tonight's page out of it. This is the
+    # route her own form takes - class, book, page, time - rather than the
+    # spoken sentence, because that is the flow the demo walks through.
+    parse = load_demo_parse()
+    upload_id = put_the_book_on_the_shelf(
+        connection, class_id=class_id, teacher_id=teacher.id, parse=parse
     )
+    notes.append(
+        f'demo data: "{parse["book_name"]}" is on the shelf as the book she '
+        "uploaded once. The row carries no file: the PDF is not ours to "
+        "redistribute, and a static demo has no server to serve it from."
+    )
+
+    tonight_at = datetime.now().replace(
+        hour=19, minute=0, second=0, microsecond=0
+    )
+    run_id, passage, plan_notes = plan_the_demo_page(
+        connection,
+        config,
+        class_id=class_id,
+        upload_id=upload_id,
+        parse=parse,
+        call_at=tonight_at.isoformat(timespec="minutes"),
+    )
+    notes.extend(plan_notes)
+
+    class _Plan:
+        """What the rest of this function needs off a plan."""
+
+    plan = _Plan()
+    plan.run_id = run_id
 
     # Two evenings before tonight, so the morning list can show the practice
     # actually working.  A word the call practises tonight cannot be shown
@@ -418,6 +754,50 @@ def run_the_flow(
         earlier_evenings(connection, config, class_id=class_id, plan=plan)
     )
 
+    # She reads the page beside the text and presses Confirm. That is what lets
+    # the questions be written at all, so the demo does it here, through the
+    # real `confirm_passage` - and only then are they stored, through the
+    # store's own refusal of an unconfirmed run.
+    run_now = get_run(connection, plan.run_id)
+
+    # And here the confirm screen earns its place. Document AI tagged the
+    # opening sentence of the story as a *headline*, so the cleanup reported it
+    # as the page's title and left it out - which would have had the class read
+    # the page from its second sentence. A teacher looking at the page beside
+    # the text sees that at once and puts the line back, which is exactly what
+    # happens here: she confirms the corrected text, and `extracted_text` keeps
+    # what Document AI read so the two can always be compared.
+    corrected = run_now.passage_text
+    if passage.title and passage.title not in corrected:
+        corrected = passage.title + "\n\n" + corrected
+        notes.append(
+            "demo data: Document AI tagged the story's first sentence as a "
+            "headline, so the cleanup dropped it. On the confirm screen the "
+            "teacher put it back, and it is her corrected text that the class "
+            "is read and scored against. The confirm screen shows both."
+        )
+    confirm_passage(
+        connection,
+        plan.run_id,
+        passage_text=corrected,
+        teacher_id=teacher.id,
+    )
+    run_now = get_run(connection, plan.run_id)
+    notes.append(
+        "demo data: the page was confirmed exactly as the confirm screen "
+        "confirms it, which is the step that lets the two questions be written "
+        "from it. No question is ever written from unconfirmed text."
+    )
+    notes.extend(
+        write_demo_questions(
+            connection,
+            config,
+            run_id=plan.run_id,
+            page=run_now.page,
+            passage_text=run_now.passage_text,
+        )
+    )
+
     files: dict[str, Any] = {
         "settings.json": _settings(config),
         "classes.json": _classes(connection),
@@ -425,9 +805,19 @@ def run_the_flow(
         f"class-{class_id}-register.json": _register(connection, class_id),
         f"class-{class_id}-books.json": _books(connection, class_id),
         # Captured while the run is still a draft, which is the state the
-        # approval screen is for.
+        # confirm and approval screens are both for.
         "runs.json": _runs(connection),
         f"run-{plan.run_id}.json": plan_for_run(connection, plan.run_id),
+        # What Document AI actually read off the page, block by block, for the
+        # confirm screen to show where the page image would be.
+        "page-blocks.json": _page_blocks(parse),
+        # The two POSTs the walk-through has to get past: pressing Confirm, and
+        # saving the questions. Neither writes anything here - these are the
+        # replies the real routes give, so the screen carries on to the next
+        # step instead of stopping on an error the demo cannot do anything
+        # about.
+        "confirm-reply.json": _confirm_reply(connection, plan.run_id, teacher),
+        "questions-reply.json": _questions_reply(connection, plan.run_id),
     }
 
     scheduler = DemoScheduler(config=config, recordings_dir=recordings_dir)
@@ -556,11 +946,18 @@ def banner_html(*, night: bool) -> str:
 
 #: The links the served app uses, and the file each becomes on a static host.
 def _link_rewrites(run_id: int) -> list[tuple[str, str]]:
+    """The served app's routes, as the file each becomes on a static host.
+
+    ``index.html`` is the **sign-in**, not the landing page: the demo opens
+    where a teacher opens the app, so a judge lands on the login screen with the
+    demo account printed on it and walks the same path she walks. The landing
+    page is still there, at ``landing.html``, and the header links to it.
+    """
     return [
         ('href="/demo"', f'href="report.html?run={run_id}"'),
         ('href="/app"', 'href="app.html"'),
-        ('href="/login"', 'href="login.html"'),
-        ('href="/"', 'href="index.html"'),
+        ('href="/login"', 'href="index.html"'),
+        ('href="/"', 'href="landing.html"'),
     ]
 
 
@@ -590,14 +987,17 @@ def copy_pages(out_dir: Path, run_id: int, *, frontend: Path = FRONTEND_DIR) -> 
         source = frontend / name
         if not source.exists():
             raise ExportRefused(f"{source} is missing; there is no page to copy")
-        target = out_dir / ("index.html" if name == "landing.html" else name)
-        target.write_text(
-            to_static_page(
-                source.read_text(encoding="utf-8"), name=name, run_id=run_id
-            ),
-            encoding="utf-8",
+        html = to_static_page(
+            source.read_text(encoding="utf-8"), name=name, run_id=run_id
         )
-        written.append(target.name)
+        # The sign-in is written twice, under both names: as `index.html`, so
+        # the demo opens on it, and as `login.html`, so a link written by the
+        # app itself - a 401 bouncing a signed-out browser, say - still lands
+        # somewhere. They are the same bytes.
+        targets = ["index.html", name] if name == "login.html" else [name]
+        for target_name in targets:
+            (out_dir / target_name).write_text(html, encoding="utf-8")
+            written.append(target_name)
 
     for name in ASSETS:
         shutil.copy2(frontend / name, out_dir / name)
@@ -674,6 +1074,68 @@ DEMO_CSS = """\
 
 .demo-site-note a { color: inherit; font-weight: 600; }
 
+/* The demo login, printed on the sign-in screen where a judge will see it.
+   The password is public on purpose and says so. */
+.demo-site-login {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  background: var(--card-sunk, #f2ecdd);
+  border-left: 2px solid var(--quiet, #8a6a14);
+  border-radius: 2px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.demo-site-login code {
+  font-size: 0.95em;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--paper, #fdfaf1);
+  border: 1px solid var(--line, #e2d9c2);
+}
+
+/* What Document AI read off the page, in the space the page image fills in the
+   real app. Kept blocks read as the passage; dropped ones are struck through,
+   because what the cleanup throws away is as worth seeing as what it keeps. */
+.demo-site-blocks { font-size: 0.9rem; }
+
+.demo-site-block-list {
+  margin: 10px 0 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.demo-site-block-list > li {
+  padding: 8px 10px;
+  border-left: 3px solid var(--correct, #2b7a4b);
+  background: var(--card-sunk, #f2ecdd);
+  border-radius: 2px;
+}
+
+.demo-site-block-list > li[data-kept="no"] {
+  border-left-color: var(--unsure, #737373);
+  opacity: 0.75;
+}
+
+.demo-site-block-list > li[data-kept="no"] p {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.demo-site-block-list p {
+  margin: 6px 0 0;
+  font-family: var(--font-read, Georgia, serif);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.demo-site-block-list .pill { margin-right: 8px; }
+
 @media (max-width: 560px) {
   .demo-site-banner { font-size: 0.8rem; }
 }
@@ -698,8 +1160,10 @@ python -m paathshaam.export_demo      # needs no API key
 ```
 
 Vercel serves this folder as a static site; `vercel.json` in the repository root
-says so. The landing page is `index.html`, and the morning list this demo was
-built around is `report.html?run={run_id}`.
+says so. **The demo opens on `index.html`, which is the sign-in screen** with the
+demo account printed on it, because that is where a teacher opens the app. The
+landing page is `landing.html`, and the morning list this demo was built around
+is `report.html?run={run_id}`.
 
 Nothing here talks to a server. `static-demo.js` answers every `/api/...` fetch
 out of `data/`, and every button that would place a call, ask for consent,
@@ -831,6 +1295,8 @@ window.PAATHSHAAM_APP_URL = 'app.html';
     [/^\\/api\\/runs\\/(\\d+)\\/report$/, (m) => `run-${{m[1]}}-report.json`],
     [/^\\/api\\/runs\\/(\\d+)\\/children\\/(\\d+)$/, (m) => `run-${{m[1]}}-child-${{m[2]}}.json`],
     [/^\\/api\\/runs\\/(\\d+)$/, (m) => `run-${{m[1]}}.json`],
+    [/^\\/api\\/books\\/(\\d+)\\/page-view$/, () => 'page-blocks.json'],
+    [/^\\/api\\/runs\\/(\\d+)\\/page-view$/, () => 'page-blocks.json'],
   ];
 
   function fileFor(pathname) {{
@@ -853,6 +1319,16 @@ window.PAATHSHAAM_APP_URL = 'app.html';
 
     const auth = answerAuth(url.pathname, method, init);
     if (auth) {{ return auth; }}
+
+    /* Two POSTs the demo answers rather than refuses, because refusing them
+       would stop the walk-through at the step it is there to show. Neither
+       writes anything: the reply is the data already in `data/`. */
+    if (method === 'POST' && /^\\/api\\/runs\\/\\d+\\/confirm$/.test(url.pathname)) {{
+      return realFetch('data/confirm-reply.json', {{ cache: 'no-cache' }});
+    }}
+    if (method === 'POST' && /^\\/api\\/runs\\/\\d+\\/questions$/.test(url.pathname)) {{
+      return realFetch('data/questions-reply.json', {{ cache: 'no-cache' }});
+    }}
 
     const file = fileFor(url.pathname);
     if (method !== 'GET' || !file) {{
@@ -907,8 +1383,12 @@ window.PAATHSHAAM_APP_URL = 'app.html';
       + 'text so you can check every word before anything is called. This '
       + 'demo shows one page that was already read.',
       `confirm.html?run=${{RUN}}`, 'See the page that was read'],
-    ['#confirm', 'In the real app this records that you have read this page, '
-      + 'and only then can the calls be scheduled. This demo changes no data.',
+    ['#save-questions', 'In the real app what you save here is what the call '
+      + 'asks and what each answer is marked against. This demo changes no '
+      + 'data.', `approve.html?run=${{RUN}}`, 'See who would be called'],
+    ['#skip-questions', 'In the real app this is a real answer: the call then '
+      + 'reads the page and practises the hard words without asking about it. '
+      + 'This demo changes no data.',
       `approve.html?run=${{RUN}}`, 'See who would be called'],
     ['#save-profile', 'In the real app this saves your name and your school, '
       + 'which are what the call says out loud on every evening. This demo '
@@ -960,6 +1440,103 @@ window.PAATHSHAAM_APP_URL = 'app.html';
     if (inside) {{ host.appendChild(note); }} else {{ host.after(note); }}
   }}
 
+  /* ---------------------------------------------------------------- */
+  /* The sign-in: the demo login, printed where a judge will see it.    */
+  /* ---------------------------------------------------------------- */
+
+  function showTheDemoLogin() {{
+    const banner = document.getElementById('demo-login-banner');
+    if (!banner || banner.querySelector('.demo-site-login')) {{ return; }}
+
+    const box = document.createElement('p');
+    box.className = 'demo-site-login';
+    box.innerHTML =
+      '<strong>Demo login</strong> \u2014 this is a demo account on a demo '
+      + 'site, and this password is public on purpose. Never type a real '
+      + 'password into it.<br>'
+      + '<code>' + DEMO_EMAIL + '</code> &nbsp; <code>' + DEMO_PASSWORD
+      + '</code>';
+    banner.querySelector('div').appendChild(box);
+
+    /* Filled in for them, so the first thing a judge has to do is press one
+       button rather than copy two strings. */
+    const email = document.getElementById('email');
+    const password = document.getElementById('password');
+    if (email && !email.value) {{ email.value = DEMO_EMAIL; }}
+    if (password && !password.value) {{ password.value = DEMO_PASSWORD; }}
+  }}
+
+  /* ---------------------------------------------------------------- */
+  /* The confirm screen: what Document AI read, where the page goes.    */
+  /* ---------------------------------------------------------------- */
+
+  const TAGS = {{
+    'page-number': 'page number',
+    'page_number': 'page number',
+  }};
+
+  async function showTheBlocks() {{
+    const holder = document.getElementById('page-image');
+    if (!holder || holder.dataset.demoFilled) {{ return; }}
+    holder.dataset.demoFilled = '1';
+
+    let parse;
+    try {{
+      const answer = await realFetch('data/page-blocks.json', {{ cache: 'no-cache' }});
+      parse = await answer.json();
+    }} catch (err) {{ return; }}
+
+    const box = document.createElement('div');
+    box.className = 'demo-site-blocks';
+
+    const head = document.createElement('p');
+    head.className = 'demo-site-note';
+    head.textContent = parse.note;
+    box.appendChild(head);
+
+    const what = document.createElement('p');
+    what.className = 'muted';
+    what.textContent =
+      `${{parse.doc_ai_model}} read page ${{parse.printed_page}} of `
+      + `"${{parse.book_name}}" as ${{parse.blocks.length}} blocks, in this order.`;
+    box.appendChild(what);
+
+    const list = document.createElement('ol');
+    list.className = 'demo-site-block-list';
+    parse.blocks.forEach((block) => {{
+      const item = document.createElement('li');
+      item.dataset.kept = block.kept ? 'yes' : 'no';
+
+      const tag = document.createElement('span');
+      tag.className = 'pill';
+      tag.textContent = TAGS[block.layout_tag] || block.layout_tag;
+      item.appendChild(tag);
+
+      const verdict = document.createElement('span');
+      verdict.className = 'muted';
+      verdict.textContent = block.kept
+        ? 'read to the child'
+        : `dropped \u2014 ${{block.dropped_because || 'not part of the passage'}}`;
+      item.appendChild(verdict);
+
+      const text = document.createElement('p');
+      text.textContent = block.text;
+      item.appendChild(text);
+
+      list.appendChild(item);
+    }});
+    box.appendChild(list);
+
+    /* The <object> never loads here - there is no server behind its data
+       attribute - so it is replaced outright rather than left to fall back. */
+    holder.replaceWith(box);
+  }}
+
+  function fillInTheDemoScreens() {{
+    showTheDemoLogin();
+    showTheBlocks();
+  }}
+
   /* The class list disables its consent buttons when the server says it
    * cannot place a call, and a disabled button fires no click, so it could
    * never explain itself.  Here they are switched back on - they still do
@@ -975,12 +1552,17 @@ window.PAATHSHAAM_APP_URL = 'app.html';
     }}
   }}
 
-  if (document.readyState === 'loading') {{
-    document.addEventListener('DOMContentLoaded', wakeButtons);
-  }} else {{
+  function onEveryRedraw() {{
     wakeButtons();
+    fillInTheDemoScreens();
   }}
-  new MutationObserver(wakeButtons).observe(document.documentElement, {{
+
+  if (document.readyState === 'loading') {{
+    document.addEventListener('DOMContentLoaded', onEveryRedraw);
+  }} else {{
+    onEveryRedraw();
+  }}
+  new MutationObserver(onEveryRedraw).observe(document.documentElement, {{
     childList: true, subtree: true, attributes: true,
     attributeFilter: ['disabled'],
   }});

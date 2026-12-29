@@ -4,14 +4,14 @@
       "child_id": 1,
       "name": "Aarav",
       "words": [
-        "के"
+        "देखो"
       ]
     },
     {
       "child_id": 3,
       "name": "Kabir",
       "words": [
-        "ऊँची"
+        "देखो"
       ]
     }
   ],
@@ -23,7 +23,7 @@
     "name": "Class 3B",
     "school_name": "Zilla Parishad School",
     "section": "B",
-    "teacher_id": null,
+    "teacher_id": 1,
     "teacher_name": "Sunita madam"
   },
   "counts": {
@@ -51,37 +51,37 @@
     }
   ],
   "notes": [
-    "the demo site stands in for Sarvam 105B here, so no key is needed",
-    "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page.",
+    "demo data: Document AI Parse really did read this page, on 2026-12-29T10:55:04+00:00, and its blocks were saved so this demo can be rebuilt with no API key and without the textbook PDF. The text beside the page is produced from those blocks by the real cleanup.",
+    "the cleanup dropped 6 of Document AI's 8 blocks before the child sees the page - the heading, the figure descriptions, the unit footer, the page number and the reprint line. The confirm screen shows all of them, kept and dropped alike.",
     "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
-    "Aarav: simulated at 38 wcpm; practised “गाँव”: read it correctly this time; practised “एक”: read it correctly this time; practised “के”: still did not read it; the call practised “बाग”, “के”, “पेड़”",
-    "Diya: simulated at 72 wcpm; practised “दिन”: read it correctly this time; practised “छोटे”: read it correctly this time; the call practised “एक”",
-    "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm"
+    "Aarav: simulated at 38 wcpm; practised “देखो”: still did not read it; practised “गेहूँ”: read it correctly this time; practised “बो”: read it correctly this time; the call practised “किसान”, “तो”, “गया”; the call asked 2 questions about page 115: not, not; the call opened by asking about page 115, read 3 evening(s) ago: not",
+    "Diya: simulated at 72 wcpm; the call practised “मेरी”; the call asked 2 questions about page 115: understood, understood; the call opened by asking about page 115, read 3 evening(s) ago: partly",
+    "Kabir: simulated at 64 wcpm; practised “बार”: read it correctly this time; practised “देखो”: still did not read it; practised “मेरी”: read it correctly this time; the call practised “ने”, “भालू”, “देखो”; the call asked 2 questions about page 115: understood, unsure; the call opened by asking about page 115, read 3 evening(s) ago: partly"
   ],
   "practice_alert_evenings": 2,
   "rows": [
     {
-      "accuracy": 0.831,
+      "accuracy": 0.845,
       "alert_words": [
-        "के"
+        "देखो"
       ],
       "child_id": 1,
       "counts": {
-        "correct": 54,
-        "skipped": 2,
-        "total": 66,
-        "unsure": 1,
-        "wrong": 9
+        "correct": 49,
+        "skipped": 1,
+        "total": 61,
+        "unsure": 3,
+        "wrong": 8
       },
       "improved_words": [
-        "बाग",
-        "में",
-        "सुबह-सुबह",
-        "गाँव",
-        "एक"
+        "बार",
+        "इस",
+        "गेहूँ",
+        "बो"
       ],
       "name": "Aarav",
       "needs_help_first": true,
+      "not_understood_in_a_row": 4,
       "note": "",
       "practice_history": [
         {
@@ -89,10 +89,11 @@
           "improved": true,
           "last_judged": "correct",
           "outcomes": [
+            "correct",
             "correct"
           ],
           "still_wrong": false,
-          "word": "बाग"
+          "word": "बार"
         },
         {
           "evenings": 1,
@@ -102,40 +103,10 @@
             "correct"
           ],
           "still_wrong": false,
-          "word": "में"
+          "word": "इस"
         },
         {
           "evenings": 1,
-          "improved": true,
-          "last_judged": "correct",
-          "outcomes": [
-            "correct"
-          ],
-          "still_wrong": false,
-          "word": "सुबह-सुबह"
-        },
-        {
-          "evenings": 1,
-          "improved": true,
-          "last_judged": "correct",
-          "outcomes": [
-            "correct"
-          ],
-          "still_wrong": false,
-          "word": "गाँव"
-        },
-        {
-          "evenings": 1,
-          "improved": true,
-          "last_judged": "correct",
-          "outcomes": [
-            "correct"
-          ],
-          "still_wrong": false,
-          "word": "एक"
-        },
-        {
-          "evenings": 2,
           "improved": false,
           "last_judged": "wrong",
           "outcomes": [
@@ -148,151 +119,14 @@
           "evenings": 1,
           "improved": false,
           "last_judged": "",
-          "outcomes": [],
-          "still_wrong": false,
-          "word": "पेड़"
-        }
-      ],
-      "practice_source": "simulated",
-      "practice_words": [
-        "बाग",
-        "के",
-        "पेड़",
-        "हैं",
-        "एक",
-        "में",
-        "उनके",
-        "भूल"
-      ],
-      "practised_words": [
-        "बाग",
-        "के",
-        "पेड़"
-      ],
-      "reading_id": 7,
-      "reasons": [
-        "38 words correct per minute, below the target of 60"
-      ],
-      "source": "simulated",
-      "status": "needs help",
-      "target": 60.0,
-      "wcpm": 38.0
-    },
-    {
-      "accuracy": 0.984,
-      "alert_words": [],
-      "child_id": 2,
-      "counts": {
-        "correct": 62,
-        "skipped": 0,
-        "total": 66,
-        "unsure": 3,
-        "wrong": 1
-      },
-      "improved_words": [
-        "छोटा",
-        "वह",
-        "लगती",
-        "दिन",
-        "छोटे"
-      ],
-      "name": "Diya",
-      "needs_help_first": false,
-      "note": "",
-      "practice_history": [
-        {
-          "evenings": 1,
-          "improved": true,
-          "last_judged": "correct",
           "outcomes": [
-            "correct"
+            "unsure"
           ],
           "still_wrong": false,
-          "word": "छोटा"
+          "word": "कहा"
         },
         {
-          "evenings": 1,
-          "improved": true,
-          "last_judged": "correct",
-          "outcomes": [
-            "correct"
-          ],
-          "still_wrong": false,
-          "word": "वह"
-        },
-        {
-          "evenings": 1,
-          "improved": true,
-          "last_judged": "correct",
-          "outcomes": [
-            "correct"
-          ],
-          "still_wrong": false,
-          "word": "लगती"
-        },
-        {
-          "evenings": 1,
-          "improved": true,
-          "last_judged": "correct",
-          "outcomes": [
-            "correct"
-          ],
-          "still_wrong": false,
-          "word": "दिन"
-        },
-        {
-          "evenings": 1,
-          "improved": true,
-          "last_judged": "correct",
-          "outcomes": [
-            "correct"
-          ],
-          "still_wrong": false,
-          "word": "छोटे"
-        },
-        {
-          "evenings": 1,
-          "improved": false,
-          "last_judged": "",
-          "outcomes": [],
-          "still_wrong": false,
-          "word": "एक"
-        }
-      ],
-      "practice_source": "simulated",
-      "practice_words": [
-        "एक"
-      ],
-      "practised_words": [
-        "एक"
-      ],
-      "reading_id": 8,
-      "reasons": [],
-      "source": "simulated",
-      "status": "on track",
-      "target": 60.0,
-      "wcpm": 72.0
-    },
-    {
-      "accuracy": 0.983,
-      "alert_words": [
-        "ऊँची"
-      ],
-      "child_id": 3,
-      "counts": {
-        "correct": 59,
-        "skipped": 1,
-        "total": 66,
-        "unsure": 6,
-        "wrong": 0
-      },
-      "improved_words": [],
-      "name": "Kabir",
-      "needs_help_first": false,
-      "note": "",
-      "practice_history": [
-        {
-          "evenings": 3,
+          "evenings": 2,
           "improved": false,
           "last_judged": "wrong",
           "outcomes": [
@@ -300,56 +134,533 @@
             "wrong"
           ],
           "still_wrong": true,
-          "word": "ऊँची"
+          "word": "देखो"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "गेहूँ"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "बो"
+        },
+        {
+          "evenings": 1,
+          "improved": false,
+          "last_judged": "",
+          "outcomes": [],
+          "still_wrong": false,
+          "word": "किसान"
+        },
+        {
+          "evenings": 1,
+          "improved": false,
+          "last_judged": "",
+          "outcomes": [],
+          "still_wrong": false,
+          "word": "तो"
+        },
+        {
+          "evenings": 1,
+          "improved": false,
+          "last_judged": "",
+          "outcomes": [],
+          "still_wrong": false,
+          "word": "गया"
         }
       ],
-      "practice_source": "synthetic",
+      "practice_source": "simulated",
       "practice_words": [
-        "ऊँची"
+        "गया",
+        "किसान",
+        "तो",
+        "ने",
+        "कहा",
+        "देखो",
+        "नीचे",
+        "मिले"
       ],
       "practised_words": [
-        "ऊँची"
+        "किसान",
+        "तो",
+        "गया"
       ],
-      "reading_id": 9,
+      "questions_skipped": "",
+      "reading_id": 10,
+      "reasons": [
+        "38 words correct per minute, below the target of 60"
+      ],
+      "recall_questions": {
+        "1": {
+          "asked_on": "recall_1",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "not",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: the answer did not carry what the page says",
+          "source": "simulated",
+          "story_page": 115
+        },
+        "3": {
+          "asked_on": "recall_3",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "not",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: the answer did not carry what the page says",
+          "source": "simulated",
+          "story_page": 115
+        }
+      },
+      "remembered_after_1_day": "not",
+      "remembered_after_3_days": "not",
+      "source": "simulated",
+      "status": "needs help",
+      "target": 60.0,
+      "understanding_alert": true,
+      "understanding_questions": [
+        {
+          "asked_on": "today",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "not",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: the answer did not carry what the page says",
+          "source": "simulated",
+          "story_page": 115
+        },
+        {
+          "asked_on": "today",
+          "expected_answer": "गेहूँ बोया",
+          "kind": "why",
+          "label": "why",
+          "mark": "not",
+          "question": "भालू को केवल जड़ें क्यों मिलीं?",
+          "reason": "simulated: the answer did not carry what the page says",
+          "source": "simulated",
+          "story_page": 115
+        }
+      ],
+      "understood_today": "not",
+      "wcpm": 38.0
+    },
+    {
+      "accuracy": 0.867,
+      "alert_words": [
+        "देखो"
+      ],
+      "child_id": 3,
+      "counts": {
+        "correct": 52,
+        "skipped": 1,
+        "total": 61,
+        "unsure": 1,
+        "wrong": 7
+      },
+      "improved_words": [
+        "अगली",
+        "तुम्हारी",
+        "की",
+        "किसान",
+        "बार",
+        "मेरी"
+      ],
+      "name": "Kabir",
+      "needs_help_first": false,
+      "not_understood_in_a_row": 0,
+      "note": "",
+      "practice_history": [
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "अगली"
+        },
+        {
+          "evenings": 3,
+          "improved": false,
+          "last_judged": "wrong",
+          "outcomes": [
+            "correct",
+            "wrong"
+          ],
+          "still_wrong": true,
+          "word": "देखो"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "तुम्हारी"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "की"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "किसान"
+        },
+        {
+          "evenings": 1,
+          "improved": false,
+          "last_judged": "wrong",
+          "outcomes": [
+            "wrong"
+          ],
+          "still_wrong": true,
+          "word": "जब"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "बार"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "मेरी"
+        },
+        {
+          "evenings": 1,
+          "improved": false,
+          "last_judged": "",
+          "outcomes": [],
+          "still_wrong": false,
+          "word": "ने"
+        },
+        {
+          "evenings": 1,
+          "improved": false,
+          "last_judged": "",
+          "outcomes": [],
+          "still_wrong": false,
+          "word": "भालू"
+        }
+      ],
+      "practice_source": "simulated",
+      "practice_words": [
+        "भालू",
+        "ने",
+        "देखो",
+        "ऊपर",
+        "बो",
+        "को",
+        "रह"
+      ],
+      "practised_words": [
+        "ने",
+        "भालू",
+        "देखो"
+      ],
+      "questions_skipped": "",
+      "reading_id": 12,
       "reasons": [],
-      "source": "synthetic",
+      "recall_questions": {
+        "1": {
+          "asked_on": "recall_1",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "understood",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: the answer carried what the page says",
+          "source": "simulated",
+          "story_page": 115
+        },
+        "3": {
+          "asked_on": "recall_3",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "partly",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: part of the answer came through",
+          "source": "simulated",
+          "story_page": 115
+        }
+      },
+      "remembered_after_1_day": "understood",
+      "remembered_after_3_days": "partly",
+      "source": "simulated",
       "status": "on track",
       "target": 60.0,
-      "wcpm": 120.1
+      "understanding_alert": false,
+      "understanding_questions": [
+        {
+          "asked_on": "today",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "understood",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: the answer carried what the page says",
+          "source": "simulated",
+          "story_page": 115
+        },
+        {
+          "asked_on": "today",
+          "expected_answer": "गेहूँ बोया",
+          "kind": "why",
+          "label": "why",
+          "mark": "unsure",
+          "question": "भालू को केवल जड़ें क्यों मिलीं?",
+          "reason": "simulated: the answer was too unclear to judge, so it is not counted as a wrong answer",
+          "source": "simulated",
+          "story_page": 115
+        }
+      ],
+      "understood_today": "understood",
+      "wcpm": 64.0
+    },
+    {
+      "accuracy": 0.983,
+      "alert_words": [],
+      "child_id": 2,
+      "counts": {
+        "correct": 59,
+        "skipped": 0,
+        "total": 61,
+        "unsure": 1,
+        "wrong": 1
+      },
+      "improved_words": [
+        "और",
+        "ने",
+        "जड़ें",
+        "भालू"
+      ],
+      "name": "Diya",
+      "needs_help_first": false,
+      "not_understood_in_a_row": 0,
+      "note": "",
+      "practice_history": [
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "और"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "ने"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "जड़ें"
+        },
+        {
+          "evenings": 1,
+          "improved": true,
+          "last_judged": "correct",
+          "outcomes": [
+            "correct"
+          ],
+          "still_wrong": false,
+          "word": "भालू"
+        },
+        {
+          "evenings": 1,
+          "improved": false,
+          "last_judged": "",
+          "outcomes": [],
+          "still_wrong": false,
+          "word": "मेरी"
+        }
+      ],
+      "practice_source": "simulated",
+      "practice_words": [
+        "मेरी"
+      ],
+      "practised_words": [
+        "मेरी"
+      ],
+      "questions_skipped": "",
+      "reading_id": 11,
+      "reasons": [],
+      "recall_questions": {
+        "1": {
+          "asked_on": "recall_1",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "understood",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: the answer carried what the page says",
+          "source": "simulated",
+          "story_page": 115
+        },
+        "3": {
+          "asked_on": "recall_3",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "partly",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: part of the answer came through",
+          "source": "simulated",
+          "story_page": 115
+        }
+      },
+      "remembered_after_1_day": "understood",
+      "remembered_after_3_days": "partly",
+      "source": "simulated",
+      "status": "on track",
+      "target": 60.0,
+      "understanding_alert": false,
+      "understanding_questions": [
+        {
+          "asked_on": "today",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "understood",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: the answer carried what the page says",
+          "source": "simulated",
+          "story_page": 115
+        },
+        {
+          "asked_on": "today",
+          "expected_answer": "गेहूँ बोया",
+          "kind": "why",
+          "label": "why",
+          "mark": "understood",
+          "question": "भालू को केवल जड़ें क्यों मिलीं?",
+          "reason": "simulated: the answer carried what the page says",
+          "source": "simulated",
+          "story_page": 115
+        }
+      ],
+      "understood_today": "understood",
+      "wcpm": 72.0
     }
   ],
   "run": {
     "approved": true,
-    "approved_at": "2026-12-29T16:11:37",
+    "approved_at": "2026-12-29T18:05:25",
     "book_id": "",
-    "book_name": "",
+    "book_name": "Class 3 Hindi, Veena, Unit 4",
     "call_at": "2026-12-29T19:00",
     "call_time_label": "7:00 pm",
     "campaign_id": null,
     "class_id": 1,
     "confirmed": true,
-    "confirmed_at": "2026-12-29T16:11:37",
-    "confirmed_by": null,
-    "created_at": "2026-12-29T16:11:37",
+    "confirmed_at": "2026-12-29T18:05:25",
+    "confirmed_by": 1,
+    "created_at": "2026-12-29T18:05:24",
     "demo": true,
-    "extracted_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+    "extracted_text": "अगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
     "id": 1,
     "language_code": "hi-IN",
     "notes": [
-      "the demo site stands in for Sarvam 105B here, so no key is needed",
-      "DEMO MODE: the printed page could not be read (no textbook PDF at C:\\Users\\Aarushi\\Paathshaam\\textbooks\\class3-hindi-rimjhim.pdf, and no cached page 32 either. Drop the PDF in C:\\Users\\Aarushi\\Paathshaam\\textbooks (see textbooks/README.md).), so the sample passage hindi_class3_baag.txt is standing in for page 32. This is not a textbook page.",
+      "demo data: Document AI Parse really did read this page, on 2026-12-29T10:55:04+00:00, and its blocks were saved so this demo can be rebuilt with no API key and without the textbook PDF. The text beside the page is produced from those blocks by the real cleanup.",
+      "the cleanup dropped 6 of Document AI's 8 blocks before the child sees the page - the heading, the figure descriptions, the unit footer, the page number and the reprint line. The confirm screen shows all of them, kept and dropped alike.",
       "DEMO MODE: no call was placed and no number was dialled. 3 children were scheduled exactly as a real run would schedule them.",
-      "Aarav: simulated at 38 wcpm; practised “गाँव”: read it correctly this time; practised “एक”: read it correctly this time; practised “के”: still did not read it; the call practised “बाग”, “के”, “पेड़”",
-      "Diya: simulated at 72 wcpm; practised “दिन”: read it correctly this time; practised “छोटे”: read it correctly this time; the call practised “एक”",
-      "Kabir: synthetic test reading (Bulbul voice, planted mistakes), 120 wcpm"
+      "Aarav: simulated at 38 wcpm; practised “देखो”: still did not read it; practised “गेहूँ”: read it correctly this time; practised “बो”: read it correctly this time; the call practised “किसान”, “तो”, “गया”; the call asked 2 questions about page 115: not, not; the call opened by asking about page 115, read 3 evening(s) ago: not",
+      "Diya: simulated at 72 wcpm; the call practised “मेरी”; the call asked 2 questions about page 115: understood, understood; the call opened by asking about page 115, read 3 evening(s) ago: partly",
+      "Kabir: simulated at 64 wcpm; practised “बार”: read it correctly this time; practised “देखो”: still did not read it; practised “मेरी”: read it correctly this time; the call practised “ने”, “भालू”, “देखो”; the call asked 2 questions about page 115: understood, unsure; the call opened by asking about page 115, read 3 evening(s) ago: partly"
     ],
-    "page": 32,
-    "passage_source": "sample:hindi_class3_baag.txt",
-    "passage_text": "हमारे गाँव में एक छोटा बाग है। उस बाग में आम और अमरूद के पेड़ हैं।\nसुबह-सुबह बच्चे वहाँ खेलने जाते हैं। एक दिन आरव ने बाग में एक चिड़िया देखी।\nचिड़िया का घोंसला पेड़ की ऊँची डाल पर था। उसमें तीन छोटे बच्चे थे।\nआरव रोज़ उनके लिए पानी रखने लगा। धीरे-धीरे चिड़िया उससे डरना भूल गई।\nअब वह आरव को देखकर चहचहाने लगती है।",
+    "page": 115,
+    "passage_source": "upload",
+    "passage_text": "किसान ने आलू बो दिए। उपज हुई तो भालू को पत्ते खाने को मिले। भालू चिढ़कर रह गया।\n\nअगली बार भालू ने कहा, “देखो इस बार भूमि के नीचे की उपज मेरी और ऊपर की तुम्हारी।”\n\nइस बार किसान ने गेहूँ बो दिया। जब उपज हुई तो किसान को मिले चमकीले गेहूँ। भालू को मिलीं केवल जड़ें। भालू खीझकर रह गया।",
     "status": "done",
     "subject": "Hindi",
-    "transcript": "Class 3B, Hindi, page 32, aaj shaam saat baje",
-    "upload_id": null
+    "transcript": "",
+    "upload_id": 1
   },
-  "target": 60.0
+  "target": 60.0,
+  "understanding_alert_evenings": 2,
+  "understanding_alerts": [
+    {
+      "child_id": 1,
+      "evenings": 4,
+      "name": "Aarav",
+      "questions": [
+        {
+          "asked_on": "today",
+          "expected_answer": "गेहूँ",
+          "kind": "what_happened",
+          "label": "what happened",
+          "mark": "not",
+          "question": "अगली बार किसान ने क्या बोया?",
+          "reason": "simulated: the answer did not carry what the page says",
+          "source": "simulated",
+          "story_page": 115
+        },
+        {
+          "asked_on": "today",
+          "expected_answer": "गेहूँ बोया",
+          "kind": "why",
+          "label": "why",
+          "mark": "not",
+          "question": "भालू को केवल जड़ें क्यों मिलीं?",
+          "reason": "simulated: the answer did not carry what the page says",
+          "source": "simulated",
+          "story_page": 115
+        }
+      ]
+    }
+  ]
 }
