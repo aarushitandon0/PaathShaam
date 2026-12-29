@@ -972,3 +972,110 @@ table.register .why { display: block; margin: 0 0 4px; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* --------------------------------------------------------------------- */
+/* Sign in, the profile strip, and the confirm screen                      */
+/* --------------------------------------------------------------------- */
+
+/* One line of air between two stacked fields, so a form reads as a form
+   without every label carrying its own margin. */
+.spacer { height: 16px; }
+
+/* Who is signed in, at the top of her own page: her name, her school, and the
+   way out. Quiet on purpose - it is the frame around the work, not the work. */
+.whoami {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  background: var(--card-sunk);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+}
+
+.whoami .name { font-weight: 600; color: var(--ink); }
+.whoami .where { color: var(--ink-soft); }
+.whoami .grow { flex: 1 1 auto; }
+
+.whoami button {
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 6px 14px;
+  min-height: 0;
+  border-radius: 999px;
+}
+
+/* The confirm screen: the page on one side, the words on the other, so her eye
+   goes straight from one to the other without scrolling between them. */
+.side-by-side {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.side-by-side > * { min-width: 0; }
+
+.page-image {
+  width: 100%;
+  height: clamp(380px, 68vh, 760px);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card-sunk);
+}
+
+.page-image-missing {
+  display: flex;
+  align-items: center;
+  padding: 20px;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+/* The text as she can correct it: the reading typeface, generously spaced,
+   because what she is doing is reading every word against the page. */
+textarea.passage-edit {
+  width: 100%;
+  min-height: clamp(300px, 56vh, 640px);
+  font-family: var(--font-read);
+  font-size: 1.18rem;
+  line-height: 1.85;
+  resize: vertical;
+}
+
+.confirm-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+  margin: 12px 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.confirm-state b { font-family: var(--serif); font-weight: 400; font-size: 1.1rem; }
+
+/* One uploaded textbook on a class's shelf. */
+ul.books { margin: 12px 0 0; padding: 0; list-style: none; }
+
+ul.books li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+ul.books li .name { font-weight: 600; }
+ul.books li .grow { flex: 1 1 auto; }
+
+@media (max-width: 760px) {
+  /* On a phone the page goes above the words rather than beside them: side by
+     side at this width would make both too narrow to read. */
+  .side-by-side { grid-template-columns: 1fr; }
+  .page-image { height: clamp(300px, 52vh, 520px); }
+}

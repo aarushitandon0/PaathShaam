@@ -730,7 +730,7 @@ def test_build_fix_runs_with_no_client_at_all(db, upload):
 
 
 @pytest.fixture
-def client(db, monkeypatch) -> TestClient:
+def client(db, class_id, monkeypatch) -> TestClient:
     """The real app against the test database.
 
     ``PAATHSHAAM_DB`` already points at ``tmp_path``, and ``api.get_db`` opens
@@ -738,9 +738,21 @@ def client(db, monkeypatch) -> TestClient:
     test is the app as it runs - no dependency is swapped out.
     """
     monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+    from conftest import make_teacher, sign_in_client
     from paathshaam import api
+    from paathshaam.store import claim_class, list_classes
 
-    return TestClient(api.app)
+    teacher_id = make_teacher(db)
+    # A register page is only ever reachable through its class, so the class
+    # this test works on has to be on her register.  `class_id` above is what
+    # makes it exist before this runs.
+    for school_class in list_classes(db):
+        if school_class.teacher_id is None:
+            claim_class(db, school_class.id, teacher_id)
+
+    client = TestClient(api.app)
+    sign_in_client(client)
+    return client
 
 
 def test_she_uploads_a_photo_and_gets_rows_back_with_nothing_saved(

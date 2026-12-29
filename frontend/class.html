@@ -16,6 +16,13 @@
 </header>
 
 <main>
+  <div class="whoami" id="whoami" hidden>
+    <span class="name" id="whoami-name"></span>
+    <span class="where" id="whoami-school"></span>
+    <span class="grow"></span>
+    <button type="button" id="signout">Sign out</button>
+  </div>
+
   <div class="banner demo" id="demo-banner" hidden>
     <span aria-hidden="true">●</span>
     <div>
@@ -49,6 +56,48 @@
       <p id="register-done-body"></p>
     </div>
   </div>
+
+  <section class="card" id="books-card">
+    <header>
+      <h3>The textbook</h3>
+      <span class="muted" id="books-summary"></span>
+    </header>
+    <p class="muted">
+      Upload this class's textbook once, as a PDF, and you can set any page in
+      it as tonight's reading. If you have no PDF, photograph the one page you
+      want read. Unlike the register photo this is kept: it is a printed
+      schoolbook page, with no child's name and no number on it, and the page
+      itself is shown back to you to check before anything is called.
+    </p>
+
+    <div class="row" style="margin-top: 16px">
+      <label class="filebutton">
+        <input type="file" id="book-file" accept=".pdf,image/*">
+        <span>Upload the textbook, or a page of it</span>
+      </label>
+      <span class="muted" id="book-state"></span>
+    </div>
+
+    <div class="card sunk" id="book-details">
+      <label for="book-name">What to call this book</label>
+      <input type="text" id="book-name" placeholder="Class 3 Hindi, Rimjhim">
+
+      <div class="spacer"></div>
+      <label for="book-subject">The subject</label>
+      <input type="text" id="book-subject" placeholder="Hindi">
+
+      <div class="spacer"></div>
+      <label for="book-first-page">The page number printed on the PDF's first page</label>
+      <input type="text" id="book-first-page" inputmode="numeric" value="1">
+      <p class="muted">
+        Leave this at 1 for a whole book. A chapter downloaded from
+        ncert.nic.in often begins at printed page 28 — put that here, and then
+        “page 32” means the page you and the child both see.
+      </p>
+    </div>
+
+    <ul class="books" id="books"></ul>
+  </section>
 
   <section class="card" id="register-card">
     <header>
@@ -147,6 +196,95 @@
 <script>
 const classId = params().get('class');
 const askAll = document.getElementById('ask-all');
+
+document.getElementById('signout').addEventListener('click', signOut);
+
+/* ---------------------------------------------------------------- */
+/* The textbook shelf                                                 */
+/* ---------------------------------------------------------------- */
+
+/** One uploaded book, with how to take it off the shelf again. */
+function bookRow(book) {
+  const li = document.createElement('li');
+
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = book.book_name;
+  li.appendChild(name);
+
+  const what = document.createElement('span');
+  what.className = 'pill';
+  what.textContent = book.is_page_photo
+    ? 'one photographed page'
+    : `pages ${book.first_printed_page}\u2013${book.last_printed_page}`;
+  li.appendChild(what);
+
+  if (book.subject) {
+    const subject = document.createElement('span');
+    subject.className = 'why';
+    subject.textContent = book.subject;
+    li.appendChild(subject);
+  }
+
+  li.appendChild(Object.assign(document.createElement('span'),
+    { className: 'grow' }));
+
+  const remove = document.createElement('button');
+  remove.textContent = 'Remove';
+  remove.addEventListener('click', async () => {
+    remove.disabled = true;
+    try {
+      await fetch(`/api/books/${book.id}`, { method: 'DELETE' });
+      await loadBooks();
+    } catch (err) {
+      showError('That book could not be removed', err);
+      remove.disabled = false;
+    }
+  });
+  li.appendChild(remove);
+
+  return li;
+}
+
+async function loadBooks() {
+  try {
+    const data = await getJSON(`/api/classes/${classId}/books`);
+    const list = document.getElementById('books');
+    list.innerHTML = '';
+    data.books.forEach((book) => list.appendChild(bookRow(book)));
+    document.getElementById('books-summary').textContent = data.books.length
+      ? `${data.books.length} on the shelf`
+      : 'nothing uploaded yet';
+  } catch (err) {
+    showError('The textbooks could not be loaded', err);
+  }
+}
+
+document.getElementById('book-file').addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) { return; }
+  hideError();
+  const state = document.getElementById('book-state');
+  state.textContent = 'Uploading\u2026';
+  try {
+    const body = new FormData();
+    body.append('book', file, file.name);
+    body.append('book_name', document.getElementById('book-name').value.trim());
+    body.append('subject', document.getElementById('book-subject').value.trim());
+    body.append('first_printed_page',
+      document.getElementById('book-first-page').value.trim() || '1');
+    const result = await postForm(`/api/classes/${classId}/books`, body);
+    state.textContent = `\u201c${result.book.book_name}\u201d is on the shelf.`;
+    document.getElementById('book-name').value = '';
+    document.getElementById('book-subject').value = '';
+    await loadBooks();
+  } catch (err) {
+    showError('That textbook could not be uploaded', err);
+    state.textContent = '';
+  } finally {
+    event.target.value = '';
+  }
+});
 let canAsk = false;
 let askBlockers = [];
 
@@ -386,6 +524,9 @@ async function load() {
     askAll.disabled = true;
     return;
   }
+
+  if (!await showWhoAmI()) { return; }
+  await loadBooks();
 
   const settings = await getJSON('/api/settings').catch(() => null);
   if (settings) {

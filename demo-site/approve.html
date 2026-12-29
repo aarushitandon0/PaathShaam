@@ -18,6 +18,13 @@
 </header>
 
 <main>
+  <div class="whoami" id="whoami" hidden>
+    <span class="name" id="whoami-name"></span>
+    <span class="where" id="whoami-school"></span>
+    <span class="grow"></span>
+    <button type="button" id="signout">Sign out</button>
+  </div>
+
   <div class="banner demo" id="demo-banner" hidden>
     <span aria-hidden="true">●</span>
     <div>
@@ -125,12 +132,16 @@ const approveButton = document.getElementById('approve');
 
 function fact(id, value) { document.getElementById(id).textContent = value; }
 
+document.getElementById('signout').addEventListener('click', signOut);
+
 async function load() {
   if (!runId) {
     showError('No page to approve', 'Start from the first screen.');
     approveButton.disabled = true;
     return;
   }
+
+  if (!await showWhoAmI()) { return; }
 
   const settings = await getJSON('/api/settings').catch(() => null);
   let plan;
@@ -143,6 +154,24 @@ async function load() {
   }
 
   showDemoBanner(plan.demo || (settings && settings.demo_mode));
+
+  /* The safety step, from this side: a page nobody has read and confirmed can
+     never be approved, and the server refuses it too. Rather than let her
+     press a button that is going to be refused, she is sent to read it. */
+  if (!plan.confirmed) {
+    showError(
+      'This page has not been checked yet',
+      'Read what was pulled off the page, fix any word that came out wrong, '
+      + 'and confirm it. Nothing can be scheduled until you have.'
+    );
+    approveButton.disabled = true;
+    const go = document.createElement('p');
+    const link = document.createElement('a');
+    link.href = `confirm.html?run=${runId}`;
+    link.textContent = 'Check the page →';
+    go.appendChild(link);
+    document.getElementById('error-body').after(go);
+  }
 
   const request = plan.run;
   fact('f-class', plan.class.label);

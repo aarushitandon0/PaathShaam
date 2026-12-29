@@ -81,6 +81,8 @@ def run_id(db, class_id) -> int:
         page=32,
         passage_text="हमारे गाँव में एक छोटा बाग है",
         call_at="2026-12-26T19:00",
+        # A run made straight in a test has no screen to press Confirm on.
+        confirmed=True,
     )
 
 

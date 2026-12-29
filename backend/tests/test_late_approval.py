@@ -129,6 +129,8 @@ def make_run(db, class_id, call_at: str) -> int:
         page=32,
         passage_text="आरव बाग में जाता है।",
         call_at=call_at,
+        # A run made straight in a test has no screen to press Confirm on.
+        confirmed=True,
     )
 
 
@@ -261,14 +263,28 @@ def api_db(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def client(api_db) -> TestClient:
+def teacher_id(api_db) -> int:
+    """The teacher these screens belong to."""
+    from conftest import make_teacher
+
+    return make_teacher(api_db)
+
+
+@pytest.fixture
+def client(api_db, teacher_id) -> TestClient:
+    from conftest import sign_in_client
     from paathshaam.api import app
 
-    return TestClient(app)
+    client = TestClient(app)
+    sign_in_client(client)
+    return client
 
 
-def test_approving_late_comes_back_as_a_choice_not_an_error(client, api_db):
-    class_id = add_class(api_db, name="Class 3B", class_number=3, section="B")
+def test_approving_late_comes_back_as_a_choice_not_an_error(client, api_db, teacher_id):
+    class_id = add_class(
+        api_db, name="Class 3B", class_number=3, section="B",
+        teacher_id=teacher_id,
+    )
     add_child(
         api_db,
         class_id=class_id,
@@ -290,9 +306,12 @@ def test_approving_late_comes_back_as_a_choice_not_an_error(client, api_db):
 
 
 def test_a_time_she_picks_that_has_also_passed_is_refused_with_a_reason(
-    client, api_db
+    client, api_db, teacher_id
 ):
-    class_id = add_class(api_db, name="Class 3B", class_number=3, section="B")
+    class_id = add_class(
+        api_db, name="Class 3B", class_number=3, section="B",
+        teacher_id=teacher_id,
+    )
     add_child(
         api_db,
         class_id=class_id,
@@ -345,8 +364,10 @@ def fake_campaign(monkeypatch) -> PlannedTimeScheduler:
     return scheduler
 
 
-def seed_late_run(db) -> int:
-    class_id = add_class(db, name="Class 3B", class_number=3, section="B")
+def seed_late_run(db, teacher_id: int | None = None) -> int:
+    class_id = add_class(
+        db, name="Class 3B", class_number=3, section="B", teacher_id=teacher_id
+    )
     add_child(
         db,
         class_id=class_id,
@@ -358,9 +379,9 @@ def seed_late_run(db) -> int:
 
 
 def test_start_now_schedules_tonight_a_couple_of_minutes_from_now(
-    client, api_db, fake_campaign
+    client, api_db, teacher_id, fake_campaign
 ):
-    run_id = seed_late_run(api_db)
+    run_id = seed_late_run(api_db, teacher_id)
 
     response = client.post(f"/api/runs/{run_id}/approve", json={"when": "now"})
     body = response.json()
@@ -374,9 +395,9 @@ def test_start_now_schedules_tonight_a_couple_of_minutes_from_now(
 
 
 def test_a_time_she_picks_is_the_time_the_campaign_gets(
-    client, api_db, fake_campaign
+    client, api_db, teacher_id, fake_campaign
 ):
-    run_id = seed_late_run(api_db)
+    run_id = seed_late_run(api_db, teacher_id)
     when = (datetime.now() + timedelta(minutes=45)).replace(second=0, microsecond=0)
 
     response = client.post(
@@ -390,9 +411,12 @@ def test_a_time_she_picks_is_the_time_the_campaign_gets(
 
 
 def test_a_run_that_is_still_ahead_is_approved_without_any_question(
-    client, api_db, fake_campaign
+    client, api_db, teacher_id, fake_campaign
 ):
-    class_id = add_class(api_db, name="Class 3B", class_number=3, section="B")
+    class_id = add_class(
+        api_db, name="Class 3B", class_number=3, section="B",
+        teacher_id=teacher_id,
+    )
     add_child(
         api_db,
         class_id=class_id,

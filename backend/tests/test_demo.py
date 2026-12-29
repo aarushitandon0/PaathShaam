@@ -74,6 +74,8 @@ def seeded(db) -> tuple[int, int]:
         passage_text=PASSAGE,
         call_at="2026-12-26T19:00",
         demo=True,
+        # A run made straight in a test has no screen to press Confirm on.
+        confirmed=True,
     )
     return class_id, run_id
 

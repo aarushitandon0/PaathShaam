@@ -55,8 +55,10 @@ from .calls import schedule_tonight
 from .config import REPO_ROOT, ScoringConfig
 from .demo import DemoScheduler
 from .report import child_detail, morning_report
+from .score import _enable_ansi_and_utf8
 from .seed import seed_demo_class
 from .store import (
+    list_textbook_uploads,
     connect,
     create_run,
     consent_states,
@@ -87,7 +89,18 @@ SAMPLE_READINGS_DIR = REPO_ROOT / "samples" / "readings"
 DEMO_SENTENCE = "Class 3B, Hindi, page 32, aaj shaam saat baje"
 
 #: The one page that is copied in, and the files each screen needs beside it.
-PAGES = ("landing.html", "app.html", "class.html", "approve.html", "report.html")
+#: ``login.html`` is here because the static demo has a sign-in screen of its
+#: own: it signs into the seeded demo account and nothing else, and it exists so
+#: that what a visitor sees is the app as a teacher meets it, sign-in and all.
+PAGES = (
+    "landing.html",
+    "login.html",
+    "app.html",
+    "class.html",
+    "confirm.html",
+    "approve.html",
+    "report.html",
+)
 ASSETS = ("app.css", "app.js")
 
 #: Why these four made-up families count as consented on the demo site.  The
@@ -98,6 +111,19 @@ DEMO_CONSENT_NOTE = (
     "made up for the public demo: there was no consent call and no parent. "
     "The number is a reserved placeholder and this demo places no calls."
 )
+
+#: The one account the static demo's sign-in screen accepts, and the only one
+#: it could accept: there is no server behind it to check a password against.
+#: It is the same address the seeded demo account uses, so the login printed on
+#: the submission form works on the live demo and on a real server alike.
+#:
+#: The static demo signs nobody in to anything: there is no session, no server
+#: and no data but the JSON in ``data/``, which is four made-up children on
+#: reserved placeholder numbers.  What the screen does is show the sign-in a
+#: teacher really meets, and refuse anything that is not the demo account, so
+#: that nobody mistakes this page for somewhere to type a real password.
+DEMO_SIGN_IN_EMAIL = "demo@paathshaam.app"
+DEMO_SIGN_IN_PASSWORD = "paathshaam-demo"
 
 #: The banner at the top of every exported page.
 BANNER_TEXT = (
@@ -197,6 +223,21 @@ def _classes(connection: sqlite3.Connection) -> dict[str, Any]:
             }
         )
     return {"classes": out}
+
+
+def _books(connection: sqlite3.Connection, class_id: int) -> dict[str, Any]:
+    """The same shape :func:`paathshaam.api.class_books` returns.
+
+    Empty on this build, and truthfully so: no textbook was uploaded for the
+    demo class, because an uploaded NCERT PDF is not ours to redistribute and a
+    made-up book on the shelf would be a book that was never read.  The form on
+    the demo therefore says "this class has no textbook yet", which is exactly
+    what a teacher sees before she uploads one.
+    """
+    return {
+        "class": get_class(connection, class_id).to_dict(),
+        "books": [book.to_dict() for book in list_textbook_uploads(connection, class_id)],
+    }
 
 
 def _class_children(
@@ -305,6 +346,8 @@ def earlier_evenings(
                 "practice at the end of each call worked. No child read it and "
                 "no call was placed."
             ],
+            # A run made straight in a test has no screen to press Confirm on.
+            confirmed=True,
         )
         schedule_tonight(
             connection,
@@ -380,6 +423,7 @@ def run_the_flow(
         "classes.json": _classes(connection),
         f"class-{class_id}-children.json": _class_children(connection, class_id),
         f"class-{class_id}-register.json": _register(connection, class_id),
+        f"class-{class_id}-books.json": _books(connection, class_id),
         # Captured while the run is still a draft, which is the state the
         # approval screen is for.
         "runs.json": _runs(connection),
@@ -515,6 +559,7 @@ def _link_rewrites(run_id: int) -> list[tuple[str, str]]:
     return [
         ('href="/demo"', f'href="report.html?run={run_id}"'),
         ('href="/app"', 'href="app.html"'),
+        ('href="/login"', 'href="login.html"'),
         ('href="/"', 'href="index.html"'),
     ]
 
@@ -669,6 +714,8 @@ About this particular build:
 
 def static_demo_js(run_id: int, class_id: int) -> str:
     """The one script the static demo adds: no API, and honest buttons."""
+    demo_email = DEMO_SIGN_IN_EMAIL
+    demo_password = DEMO_SIGN_IN_PASSWORD
     return f"""\
 /* The static demo's stand-in for the backend.
  *
@@ -685,9 +732,93 @@ def static_demo_js(run_id: int, class_id: int) -> str:
  *    phase, so the page's own listener never runs at all.
  */
 
+/* The served app sends a signed-out teacher to /login and back to /app; a
+ * static host has no routes, only files, so app.js is told the file names.
+ * This has to run before app.js, and the export puts it there. */
+window.PAATHSHAAM_LOGIN_URL = 'login.html';
+window.PAATHSHAAM_APP_URL = 'app.html';
+
 (function () {{
   const RUN = {run_id};
   const CLASS = {class_id};
+
+  /* The static demo's sign-in. There is no server and no session: this
+   * remembers one flag in sessionStorage so that the screens behave the way
+   * they do behind a real sign-in, and accepts the demo account only. */
+  const DEMO_EMAIL = {demo_email!r};
+  const DEMO_PASSWORD = {demo_password!r};
+  const SIGNED_IN_KEY = 'paathshaam-demo-signed-in';
+
+  const DEMO_TEACHER = {{
+    id: 1,
+    email: DEMO_EMAIL,
+    name: 'Sunita madam',
+    display_name: 'Sunita madam',
+    school_name: 'Zilla Parishad School',
+    classes_taught: 'Class 3B, Class 4A',
+    language_code: 'hi-IN',
+    default_call_time: '19:00',
+    is_demo: true,
+  }};
+
+  function signedIn() {{
+    try {{ return sessionStorage.getItem(SIGNED_IN_KEY) === '1'; }}
+    catch (err) {{ return false; }}
+  }}
+
+  function setSignedIn(on) {{
+    try {{
+      if (on) {{ sessionStorage.setItem(SIGNED_IN_KEY, '1'); }}
+      else {{ sessionStorage.removeItem(SIGNED_IN_KEY); }}
+    }} catch (err) {{ /* A browser with no storage still gets the screens. */ }}
+  }}
+
+  function json(payload, status) {{
+    return Promise.resolve(new Response(JSON.stringify(payload), {{
+      status: status || 200,
+      headers: {{ 'Content-Type': 'application/json' }},
+    }}));
+  }}
+
+  /** The four sign-in routes, answered without a server. */
+  function answerAuth(pathname, method, init) {{
+    if (pathname === '/api/auth/me') {{
+      return json(signedIn()
+        ? {{ signed_in: true, teacher: DEMO_TEACHER }}
+        : {{ signed_in: false, teacher: null }});
+    }}
+    if (pathname === '/api/auth/demo-account') {{
+      return json({{ exists: true }});
+    }}
+    if (pathname === '/api/auth/signout') {{
+      setSignedIn(false);
+      return json({{ signed_in: false }});
+    }}
+    if (pathname === '/api/auth/signup') {{
+      return json({{ detail: {{
+        error: 'this demo cannot make an account',
+        hint: 'There is no server here. Sign in with the demo account instead: '
+          + DEMO_EMAIL,
+      }} }}, 405);
+    }}
+    if (pathname === '/api/auth/signin') {{
+      let body = {{}};
+      try {{ body = JSON.parse((init && init.body) || '{{}}'); }} catch (err) {{ }}
+      /* Only the demo account, and the demo password is printed on the page
+         itself, so nothing here is a secret and nothing here is checked
+         against a real one. */
+      if (body.email === DEMO_EMAIL && body.password === DEMO_PASSWORD) {{
+        setSignedIn(true);
+        return json({{ teacher: DEMO_TEACHER, signed_in: true }});
+      }}
+      return json({{ detail: {{
+        error: 'this demo signs in to the demo account only',
+        hint: 'Press "Fill in the demo login" above. Never type a real '
+          + 'password into a demo.',
+      }} }}, 401);
+    }}
+    return null;
+  }}
 
   /* Which file in data/ answers which route. */
   const ROUTES = [
@@ -695,6 +826,7 @@ def static_demo_js(run_id: int, class_id: int) -> str:
     [/^\\/api\\/classes$/, () => 'classes.json'],
     [/^\\/api\\/classes\\/(\\d+)\\/children$/, (m) => `class-${{m[1]}}-children.json`],
     [/^\\/api\\/classes\\/(\\d+)\\/register$/, (m) => `class-${{m[1]}}-register.json`],
+    [/^\\/api\\/classes\\/(\\d+)\\/books$/, (m) => `class-${{m[1]}}-books.json`],
     [/^\\/api\\/runs$/, () => 'runs.json'],
     [/^\\/api\\/runs\\/(\\d+)\\/report$/, (m) => `run-${{m[1]}}-report.json`],
     [/^\\/api\\/runs\\/(\\d+)\\/children\\/(\\d+)$/, (m) => `run-${{m[1]}}-child-${{m[2]}}.json`],
@@ -718,6 +850,10 @@ def static_demo_js(run_id: int, class_id: int) -> str:
       return realFetch(input, init);
     }}
     const method = ((init && init.method) || 'GET').toUpperCase();
+
+    const auth = answerAuth(url.pathname, method, init);
+    if (auth) {{ return auth; }}
+
     const file = fileFor(url.pathname);
     if (method !== 'GET' || !file) {{
       /* Nothing in this demo writes, so a POST or DELETE is refused in the
@@ -766,6 +902,20 @@ def static_demo_js(run_id: int, class_id: int) -> str:
       + 'anything changes. This demo uses no microphone.', '', ''],
     ['#register-confirm', 'In the real app this writes the correction into the '
       + 'row. This demo changes no data.', '', ''],
+    ['#read-page', 'In the real app this has Document AI read that one page '
+      + 'out of the uploaded textbook, and then shows it to you beside the '
+      + 'text so you can check every word before anything is called. This '
+      + 'demo shows one page that was already read.',
+      `confirm.html?run=${{RUN}}`, 'See the page that was read'],
+    ['#confirm', 'In the real app this records that you have read this page, '
+      + 'and only then can the calls be scheduled. This demo changes no data.',
+      `approve.html?run=${{RUN}}`, 'See who would be called'],
+    ['#save-profile', 'In the real app this saves your name and your school, '
+      + 'which are what the call says out loud on every evening. This demo '
+      + 'changes no data.', '', ''],
+    ['#book-file', 'In the real app the textbook PDF is uploaded once and any '
+      + 'page of it can be set as tonight\u2019s reading. This demo uploads '
+      + 'nothing.', '', ''],
     ['#register-save', 'In the real app this saves the checked rows as '
       + 'children, every one of them with no consent. This demo changes no '
       + 'data.', '', ''],
@@ -934,6 +1084,9 @@ def export(
 
 
 def main(argv: list[str] | None = None) -> int:
+    # The notes printed at the end carry Devanagari and curly quotes, and a
+    # Windows console defaults to cp1252, which cannot encode either.
+    _enable_ansi_and_utf8()
     parser = argparse.ArgumentParser(
         prog="python -m paathshaam.export_demo",
         description=(

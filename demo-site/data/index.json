@@ -2,6 +2,7 @@
   "built_by": "backend/paathshaam/export_demo.py",
   "class_id": 1,
   "files": [
+    "class-1-books.json",
     "class-1-children.json",
     "class-1-register.json",
     "classes.json",

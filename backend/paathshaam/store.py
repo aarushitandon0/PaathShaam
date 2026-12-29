@@ -57,8 +57,44 @@ READING_NOT_REACHED = "not_reached"
 SCHEMA = """
 PRAGMA foreign_keys = ON;
 
+-- One teacher's sign-in.  The password itself is never stored: only a bcrypt
+-- hash of it, which is what `auth.verify_password` checks a typed password
+-- against.  Nothing else in the app ever reads `password_hash`.
+CREATE TABLE IF NOT EXISTS teachers (
+    id                INTEGER PRIMARY KEY,
+    -- Folded to lower case before it is written, so one address is one teacher
+    -- however she capitalises it when she signs in.
+    email             TEXT NOT NULL UNIQUE,
+    password_hash     TEXT NOT NULL,
+    name              TEXT NOT NULL DEFAULT '',
+    school_name       TEXT NOT NULL DEFAULT '',
+    -- What she types in "the classes you teach": free text, her own words.
+    classes_taught    TEXT NOT NULL DEFAULT '',
+    language_code     TEXT NOT NULL DEFAULT 'hi-IN',
+    default_call_time TEXT NOT NULL DEFAULT '19:00',
+    -- 1 for the one account the judges are given.  It is an ordinary teacher in
+    -- every other way; the flag only lets a screen label itself.
+    is_demo           INTEGER NOT NULL DEFAULT 0,
+    created_at        TEXT NOT NULL
+);
+
+-- One signed-in browser.  The cookie's own value is never stored: the primary
+-- key is a SHA-256 of it, so a stolen copy of this table cannot be used to sign
+-- in as anybody.  Signing out deletes the row, which is what makes it a real
+-- sign-out rather than a forgotten cookie.
+CREATE TABLE IF NOT EXISTS teacher_sessions (
+    token_hash TEXT PRIMARY KEY,
+    teacher_id INTEGER NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS classes (
     id            INTEGER PRIMARY KEY,
+    -- Whose class this is.  Every route that returns children, runs or
+    -- readings reaches them through a class, so this one column is what keeps
+    -- one teacher out of another teacher's register.
+    teacher_id    INTEGER REFERENCES teachers(id) ON DELETE CASCADE,
     name          TEXT NOT NULL,
     section       TEXT NOT NULL DEFAULT '',
     class_number  INTEGER NOT NULL,
@@ -66,7 +102,9 @@ CREATE TABLE IF NOT EXISTS classes (
     school_name   TEXT NOT NULL DEFAULT '',
     language_code TEXT NOT NULL DEFAULT 'hi-IN',
     created_at    TEXT NOT NULL,
-    UNIQUE (class_number, section)
+    -- Two teachers may each have a Class 3B, so the section is only unique
+    -- within one teacher's own register.
+    UNIQUE (teacher_id, class_number, section)
 );
 
 CREATE TABLE IF NOT EXISTS children (
@@ -113,8 +151,24 @@ CREATE TABLE IF NOT EXISTS runs (
     subject        TEXT NOT NULL DEFAULT '',
     book_id        TEXT NOT NULL DEFAULT '',
     language_code  TEXT NOT NULL DEFAULT 'hi-IN',
+    -- What she confirmed, and what is read to the children.  Only
+    -- `confirm_passage` writes it, and only after she has checked the page.
     passage_text   TEXT NOT NULL,
+    -- What Document AI actually read off the page, before any correction of
+    -- hers.  Kept beside the confirmed text so the two can be compared and so
+    -- the confirm screen can show her what it started as.
+    extracted_text TEXT NOT NULL DEFAULT '',
     passage_source TEXT NOT NULL DEFAULT '',
+    -- Who pressed Confirm on this page, and when.  Until both are set the run
+    -- is unconfirmed, and `approve_run` refuses an unconfirmed run outright:
+    -- no child is ever read a page a teacher has not looked at.
+    confirmed_by   INTEGER REFERENCES teachers(id),
+    confirmed_at   TEXT,
+    -- The uploaded book this page came out of, so the confirm screen can put
+    -- the page itself next to the text.  Empty for a page read off the shelf
+    -- in textbooks.json.
+    upload_id      INTEGER REFERENCES textbook_uploads(id) ON DELETE SET NULL,
+    book_name      TEXT NOT NULL DEFAULT '',
     call_at        TEXT NOT NULL,
     transcript     TEXT NOT NULL DEFAULT '',
     -- 1 when this run was planned and called in demo mode.
@@ -228,6 +282,35 @@ CREATE TABLE IF NOT EXISTS register_rows (
     UNIQUE (upload_id, row_index)
 );
 
+-- One textbook the teacher uploaded for one class: the whole PDF once, or a
+-- photograph of a single page.  The file is kept, unlike a register photo,
+-- because the page has to be shown back to her on the confirm screen and
+-- because tomorrow's page comes out of the same book.  It holds no child's
+-- name and no number - it is a printed schoolbook page.
+CREATE TABLE IF NOT EXISTS textbook_uploads (
+    id                 INTEGER PRIMARY KEY,
+    class_id           INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    teacher_id         INTEGER NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+    -- 'pdf' for a whole book, 'page_photo' for a photograph of one page.
+    kind               TEXT NOT NULL DEFAULT 'pdf',
+    book_name          TEXT NOT NULL,
+    subject            TEXT NOT NULL DEFAULT '',
+    language_code      TEXT NOT NULL DEFAULT 'hi-IN',
+    filename           TEXT NOT NULL DEFAULT '',
+    -- Where the file is on this server's disk.  Never sent to a browser as a
+    -- path: the page is served by id, through a route that checks the session.
+    stored_path        TEXT NOT NULL DEFAULT '',
+    media_type         TEXT NOT NULL DEFAULT 'application/pdf',
+    page_count         INTEGER,
+    -- The page number printed on the PDF's first page, as textbooks.json's
+    -- own `first_printed_page` means it.
+    first_printed_page INTEGER NOT NULL DEFAULT 1,
+    created_at         TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_classes_teacher ON classes(teacher_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_teacher ON teacher_sessions(teacher_id);
+CREATE INDEX IF NOT EXISTS idx_uploads_class ON textbook_uploads(class_id, id);
 CREATE INDEX IF NOT EXISTS idx_children_class ON children(class_id);
 CREATE INDEX IF NOT EXISTS idx_consent_child ON consent_calls(child_id);
 CREATE INDEX IF NOT EXISTS idx_consent_attempt ON consent_calls(attempt_id);
@@ -242,6 +325,14 @@ CREATE INDEX IF NOT EXISTS idx_register_uploads_class ON register_uploads(class_
 
 class StoreError(RuntimeError):
     """Something was asked of the store that it will not do."""
+
+
+class PassageNotConfirmed(StoreError):
+    """A run was asked to be approved before a teacher confirmed its page.
+
+    Like :class:`ConsentMissing` this is an error and not a silent skip: the
+    teacher pressed Approve, so she is owed a sentence saying what is missing.
+    """
 
 
 class ConsentMissing(StoreError):
@@ -281,6 +372,8 @@ class SchoolClass:
     teacher_name: str = ""
     school_name: str = ""
     language_code: str = "hi-IN"
+    #: Whose register this class is on.  ``None`` for a class nobody owns.
+    teacher_id: int | None = None
 
     @property
     def label(self) -> str:
@@ -297,6 +390,7 @@ class SchoolClass:
             "teacher_name": self.teacher_name,
             "school_name": self.school_name,
             "language_code": self.language_code,
+            "teacher_id": self.teacher_id,
         }
 
 
@@ -362,6 +456,11 @@ class Run:
     book_id: str = ""
     language_code: str = "hi-IN"
     passage_source: str = ""
+    extracted_text: str = ""
+    confirmed_by: int | None = None
+    confirmed_at: str | None = None
+    upload_id: int | None = None
+    book_name: str = ""
     transcript: str = ""
     demo: bool = False
     campaign_id: str | None = None
@@ -373,6 +472,15 @@ class Run:
     def approved(self) -> bool:
         return self.status in (RUN_APPROVED, RUN_DONE)
 
+    @property
+    def confirmed(self) -> bool:
+        """Whether a teacher has read this page and pressed Confirm.
+
+        This is the gate on :func:`approve_run`: an unconfirmed page is never
+        read to a child, however it was planned.
+        """
+        return bool(self.confirmed_at)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
@@ -382,9 +490,15 @@ class Run:
             "page": self.page,
             "subject": self.subject,
             "book_id": self.book_id,
+            "book_name": self.book_name,
+            "upload_id": self.upload_id,
             "language_code": self.language_code,
             "passage_text": self.passage_text,
+            "extracted_text": self.extracted_text,
             "passage_source": self.passage_source,
+            "confirmed": self.confirmed,
+            "confirmed_by": self.confirmed_by,
+            "confirmed_at": self.confirmed_at,
             "call_at": self.call_at,
             "call_time_label": call_time_label(self.call_at),
             "transcript": self.transcript,
@@ -438,9 +552,93 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
     # threads ever hold the same one at the same time.
     connection = sqlite3.connect(str(target), check_same_thread=False)
     connection.row_factory = sqlite3.Row
+    migrate(connection)
     connection.executescript(SCHEMA)
     connection.commit()
     return connection
+
+
+def _columns(connection: sqlite3.Connection, table: str) -> set[str]:
+    """The column names a table already has, or an empty set if it has none."""
+    rows = connection.execute(f"PRAGMA table_info({table})").fetchall()
+    return {str(row["name"]) for row in rows}
+
+
+def migrate(connection: sqlite3.Connection) -> list[str]:
+    """Bring a database written by an earlier version up to today's schema.
+
+    ``CREATE TABLE IF NOT EXISTS`` adds a missing *table* but never a missing
+    *column*, so a file that already holds a term's readings would otherwise
+    break the moment sign-in was added.  Each step here is skipped when it has
+    already been done, so this is safe to run on every connection, and it runs
+    before :data:`SCHEMA` so the new tables land on a shape that fits them.
+
+    Returns the steps it actually took, for the owner to read.
+    """
+    done: list[str] = []
+    tables = {
+        str(row["name"])
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+
+    if "classes" in tables and "teacher_id" not in _columns(connection, "classes"):
+        # `classes` was created with UNIQUE (class_number, section), which says
+        # that one Class 3B exists in the whole world.  With more than one
+        # teacher signed in that is wrong, and a UNIQUE declared inside CREATE
+        # TABLE cannot be dropped, so the table is rebuilt.  Ids are carried
+        # over unchanged, which is what keeps every children/runs row pointing
+        # at the class it always pointed at.
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.executescript(
+            """
+            BEGIN;
+            CREATE TABLE classes_migrated (
+                id            INTEGER PRIMARY KEY,
+                teacher_id    INTEGER,
+                name          TEXT NOT NULL,
+                section       TEXT NOT NULL DEFAULT '',
+                class_number  INTEGER NOT NULL,
+                teacher_name  TEXT NOT NULL DEFAULT '',
+                school_name   TEXT NOT NULL DEFAULT '',
+                language_code TEXT NOT NULL DEFAULT 'hi-IN',
+                created_at    TEXT NOT NULL,
+                UNIQUE (teacher_id, class_number, section)
+            );
+            INSERT INTO classes_migrated
+                (id, teacher_id, name, section, class_number, teacher_name,
+                 school_name, language_code, created_at)
+            SELECT id, NULL, name, section, class_number, teacher_name,
+                   school_name, language_code, created_at
+            FROM classes;
+            DROP TABLE classes;
+            ALTER TABLE classes_migrated RENAME TO classes;
+            COMMIT;
+            """
+        )
+        connection.execute("PRAGMA foreign_keys = ON")
+        done.append(
+            "classes rebuilt so a class belongs to one teacher; every existing "
+            "class is unassigned until a teacher claims it"
+        )
+
+    if "runs" in tables:
+        existing = _columns(connection, "runs")
+        for column, ddl in (
+            ("extracted_text", "TEXT NOT NULL DEFAULT ''"),
+            ("confirmed_by", "INTEGER"),
+            ("confirmed_at", "TEXT"),
+            ("upload_id", "INTEGER"),
+            ("book_name", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if column not in existing:
+                connection.execute(f"ALTER TABLE runs ADD COLUMN {column} {ddl}")
+                done.append(f"runs.{column} added")
+
+    if done:
+        connection.commit()
+    return done
 
 
 @contextmanager
@@ -451,6 +649,270 @@ def opened(path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
         yield connection
     finally:
         connection.close()
+
+
+# ---------------------------------------------------------------------------
+# Teachers, and the sessions that sign them in.
+#
+# No plain password is written here or anywhere else.  `password_hash` holds
+# what :mod:`paathshaam.auth` produced, and `teacher_sessions` holds a hash of
+# the cookie rather than the cookie, so neither column can be replayed.
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Teacher:
+    """One signed-in teacher, and the profile her calls are greeted with."""
+
+    id: int
+    email: str
+    name: str = ""
+    school_name: str = ""
+    classes_taught: str = ""
+    language_code: str = "hi-IN"
+    default_call_time: str = "19:00"
+    is_demo: bool = False
+    created_at: str = ""
+
+    @property
+    def display_name(self) -> str:
+        """What a screen and a call greeting call her."""
+        return self.name or self.email.split("@", 1)[0]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Her profile, as the page shows it.
+
+        The password hash is not in here, and no route returns it.
+        """
+        return {
+            "id": self.id,
+            "email": self.email,
+            "name": self.name,
+            "display_name": self.display_name,
+            "school_name": self.school_name,
+            "classes_taught": self.classes_taught,
+            "language_code": self.language_code,
+            "default_call_time": self.default_call_time,
+            "is_demo": self.is_demo,
+        }
+
+
+class EmailAlreadyUsed(StoreError):
+    """Somebody has already signed up with this address."""
+
+
+def normalize_email(email: str) -> str:
+    """One address, one spelling: trimmed and folded to lower case."""
+    return email.strip().lower()
+
+
+def _teacher_from_row(row: sqlite3.Row) -> Teacher:
+    return Teacher(
+        id=row["id"],
+        email=row["email"],
+        name=row["name"],
+        school_name=row["school_name"],
+        classes_taught=row["classes_taught"],
+        language_code=row["language_code"],
+        default_call_time=row["default_call_time"],
+        is_demo=bool(row["is_demo"]),
+        created_at=row["created_at"],
+    )
+
+
+def add_teacher(
+    connection: sqlite3.Connection,
+    *,
+    email: str,
+    password_hash: str,
+    name: str = "",
+    school_name: str = "",
+    classes_taught: str = "",
+    language_code: str = "hi-IN",
+    default_call_time: str = "19:00",
+    is_demo: bool = False,
+) -> int:
+    """Create one teacher.  ``password_hash`` is already hashed; this never hashes.
+
+    Raises :class:`EmailAlreadyUsed` rather than overwriting, so a second
+    sign-up on an address can never take over the first teacher's register.
+    """
+    try:
+        cursor = connection.execute(
+            """
+            INSERT INTO teachers
+                (email, password_hash, name, school_name, classes_taught,
+                 language_code, default_call_time, is_demo, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            RETURNING id
+            """,
+            (
+                normalize_email(email),
+                password_hash,
+                name,
+                school_name,
+                classes_taught,
+                language_code,
+                default_call_time,
+                1 if is_demo else 0,
+                _now(),
+            ),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise EmailAlreadyUsed(
+            f"{normalize_email(email)} already has an account. Sign in instead."
+        ) from exc
+    teacher_id = int(cursor.fetchone()[0])
+    connection.commit()
+    return teacher_id
+
+
+def get_teacher(connection: sqlite3.Connection, teacher_id: int) -> Teacher:
+    row = connection.execute(
+        "SELECT * FROM teachers WHERE id = ?", (teacher_id,)
+    ).fetchone()
+    if row is None:
+        raise StoreError(f"there is no teacher {teacher_id}")
+    return _teacher_from_row(row)
+
+
+def list_teachers(connection: sqlite3.Connection) -> list[Teacher]:
+    """Every teacher, for the seed script to report on.  No hashes."""
+    rows = connection.execute("SELECT * FROM teachers ORDER BY id").fetchall()
+    return [_teacher_from_row(row) for row in rows]
+
+
+def find_teacher_by_email(
+    connection: sqlite3.Connection, email: str
+) -> Teacher | None:
+    """The teacher with this address, or ``None``."""
+    row = connection.execute(
+        "SELECT * FROM teachers WHERE email = ?", (normalize_email(email),)
+    ).fetchone()
+    return None if row is None else _teacher_from_row(row)
+
+
+def password_hash_for(connection: sqlite3.Connection, email: str) -> str | None:
+    """The stored hash for one address, for :mod:`paathshaam.auth` to check.
+
+    This is the only function that returns the hash, and no route puts what it
+    returns into a response.
+    """
+    row = connection.execute(
+        "SELECT password_hash FROM teachers WHERE email = ?",
+        (normalize_email(email),),
+    ).fetchone()
+    return None if row is None else str(row["password_hash"])
+
+
+def set_password_hash(
+    connection: sqlite3.Connection, teacher_id: int, password_hash: str
+) -> None:
+    """Replace one teacher's stored hash."""
+    connection.execute(
+        "UPDATE teachers SET password_hash = ? WHERE id = ?",
+        (password_hash, teacher_id),
+    )
+    connection.commit()
+
+
+def update_teacher_profile(
+    connection: sqlite3.Connection,
+    teacher_id: int,
+    *,
+    name: str,
+    school_name: str,
+    classes_taught: str,
+    language_code: str,
+    default_call_time: str,
+) -> Teacher:
+    """Save her profile.  Her name and school reach the calls through this.
+
+    Every class of hers that has no teacher name or school name on it takes
+    hers, because those two are the greeting variables the agent says out loud
+    - "Sunita madam", "Zilla Parishad School" - and they are read off the
+    class by :func:`paathshaam.calls.agent_variables_for`.  A class she has
+    deliberately given a different name keeps it.
+    """
+    connection.execute(
+        """
+        UPDATE teachers
+           SET name = ?, school_name = ?, classes_taught = ?,
+               language_code = ?, default_call_time = ?
+         WHERE id = ?
+        """,
+        (
+            name,
+            school_name,
+            classes_taught,
+            language_code,
+            default_call_time,
+            teacher_id,
+        ),
+    )
+    if name:
+        connection.execute(
+            "UPDATE classes SET teacher_name = ? "
+            "WHERE teacher_id = ? AND teacher_name = ''",
+            (name, teacher_id),
+        )
+    if school_name:
+        connection.execute(
+            "UPDATE classes SET school_name = ? "
+            "WHERE teacher_id = ? AND school_name = ''",
+            (school_name, teacher_id),
+        )
+    connection.commit()
+    return get_teacher(connection, teacher_id)
+
+
+def start_session(
+    connection: sqlite3.Connection,
+    *,
+    teacher_id: int,
+    token_hash: str,
+    expires_at: str,
+) -> None:
+    """Remember one signed-in browser, by the hash of its cookie."""
+    connection.execute(
+        """
+        INSERT OR REPLACE INTO teacher_sessions
+            (token_hash, teacher_id, created_at, expires_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (token_hash, teacher_id, _now(), expires_at),
+    )
+    connection.commit()
+
+
+def teacher_for_session(
+    connection: sqlite3.Connection, token_hash: str, *, now: str | None = None
+) -> Teacher | None:
+    """Whose session this is, or ``None`` if it is unknown or has run out.
+
+    An expired row is deleted on the way past, so a stale cookie cleans up
+    after itself instead of sitting in the table for a term.
+    """
+    row = connection.execute(
+        "SELECT * FROM teacher_sessions WHERE token_hash = ?", (token_hash,)
+    ).fetchone()
+    if row is None:
+        return None
+    if str(row["expires_at"]) <= (now or _now()):
+        end_session(connection, token_hash)
+        return None
+    try:
+        return get_teacher(connection, int(row["teacher_id"]))
+    except StoreError:
+        return None
+
+
+def end_session(connection: sqlite3.Connection, token_hash: str) -> None:
+    """Sign out: the row goes, so the cookie stops meaning anything."""
+    connection.execute(
+        "DELETE FROM teacher_sessions WHERE token_hash = ?", (token_hash,)
+    )
+    connection.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -467,15 +929,21 @@ def add_class(
     teacher_name: str = "",
     school_name: str = "",
     language_code: str = "hi-IN",
+    teacher_id: int | None = None,
 ) -> int:
-    """Add a class, or return the id of the one already there."""
+    """Add a class, or return the id of the one already there.
+
+    ``teacher_id`` is whose register the class is on.  A class with no owner is
+    reachable by no signed-in teacher, which is deliberate: it is what a class
+    left behind by an older database looks like until somebody claims it.
+    """
     cursor = connection.execute(
         """
         INSERT INTO classes
-            (name, section, class_number, teacher_name, school_name,
+            (teacher_id, name, section, class_number, teacher_name, school_name,
              language_code, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (class_number, section) DO UPDATE SET
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (teacher_id, class_number, section) DO UPDATE SET
             name = excluded.name,
             teacher_name = excluded.teacher_name,
             school_name = excluded.school_name,
@@ -483,6 +951,7 @@ def add_class(
         RETURNING id
         """,
         (
+            teacher_id,
             name,
             section.upper(),
             class_number,
@@ -506,38 +975,100 @@ def _class_from_row(row: sqlite3.Row) -> SchoolClass:
         teacher_name=row["teacher_name"],
         school_name=row["school_name"],
         language_code=row["language_code"],
+        teacher_id=row["teacher_id"],
     )
 
 
-def list_classes(connection: sqlite3.Connection) -> list[SchoolClass]:
-    rows = connection.execute(
-        "SELECT * FROM classes ORDER BY class_number, section"
-    ).fetchall()
+class NotYourClass(StoreError):
+    """A teacher asked for a class that is not on her register.
+
+    Deliberately worded, and answered, as "there is no such class": a teacher
+    should not be able to learn from the error that somebody else has a Class
+    3B.  The API turns this into a 404, never a 403.
+    """
+
+
+def list_classes(
+    connection: sqlite3.Connection, teacher_id: int | None = None
+) -> list[SchoolClass]:
+    """Every class, or - given a teacher - only the ones on her own register."""
+    if teacher_id is None:
+        rows = connection.execute(
+            "SELECT * FROM classes ORDER BY class_number, section"
+        ).fetchall()
+    else:
+        rows = connection.execute(
+            "SELECT * FROM classes WHERE teacher_id = ? "
+            "ORDER BY class_number, section",
+            (teacher_id,),
+        ).fetchall()
     return [_class_from_row(row) for row in rows]
 
 
-def get_class(connection: sqlite3.Connection, class_id: int) -> SchoolClass:
+def get_class(
+    connection: sqlite3.Connection,
+    class_id: int,
+    teacher_id: int | None = None,
+) -> SchoolClass:
+    """One class.  With ``teacher_id``, only if it is hers.
+
+    Every route that reaches a child, a run or a reading comes through here
+    with the signed-in teacher's id, which is what keeps one teacher out of
+    another's register.
+    """
     row = connection.execute(
         "SELECT * FROM classes WHERE id = ?", (class_id,)
     ).fetchone()
     if row is None:
         raise StoreError(f"there is no class {class_id}")
-    return _class_from_row(row)
+    school_class = _class_from_row(row)
+    if teacher_id is not None and school_class.teacher_id != teacher_id:
+        raise NotYourClass(f"there is no class {class_id} on your register")
+    return school_class
+
+
+def claim_class(
+    connection: sqlite3.Connection, class_id: int, teacher_id: int
+) -> SchoolClass:
+    """Put a class that has no owner on this teacher's register.
+
+    A class that already belongs to somebody is never taken from them: this
+    refuses rather than reassigning.
+    """
+    school_class = get_class(connection, class_id)
+    if school_class.teacher_id not in (None, teacher_id):
+        raise NotYourClass(f"class {class_id} is already on another register")
+    connection.execute(
+        "UPDATE classes SET teacher_id = ? WHERE id = ?", (teacher_id, class_id)
+    )
+    connection.commit()
+    return get_class(connection, class_id)
 
 
 def find_class(
-    connection: sqlite3.Connection, *, class_number: int, section: str | None
+    connection: sqlite3.Connection,
+    *,
+    class_number: int,
+    section: str | None,
+    teacher_id: int | None = None,
 ) -> SchoolClass | None:
-    """The class the teacher named, matching on the section only if she said one."""
+    """The class the teacher named, matching on the section only if she said one.
+
+    With ``teacher_id`` the search stays inside her own register, so "Class 3B"
+    spoken by one teacher can never find another teacher's Class 3B.
+    """
+    scope = "" if teacher_id is None else " AND teacher_id = ?"
+    owner: tuple[Any, ...] = () if teacher_id is None else (teacher_id,)
     if section:
         row = connection.execute(
-            "SELECT * FROM classes WHERE class_number = ? AND section = ?",
-            (class_number, section.upper()),
+            "SELECT * FROM classes WHERE class_number = ? AND section = ?" + scope,
+            (class_number, section.upper(), *owner),
         ).fetchone()
     else:
         row = connection.execute(
-            "SELECT * FROM classes WHERE class_number = ? ORDER BY section LIMIT 1",
-            (class_number,),
+            "SELECT * FROM classes WHERE class_number = ?" + scope
+            + " ORDER BY section LIMIT 1",
+            (class_number, *owner),
         ).fetchone()
     return _class_from_row(row) if row else None
 
@@ -899,20 +1430,34 @@ def create_run(
     call_at: str,
     subject: str = "",
     book_id: str = "",
+    book_name: str = "",
+    upload_id: int | None = None,
     language_code: str = "hi-IN",
     passage_source: str = "",
+    extracted_text: str = "",
     transcript: str = "",
     demo: bool = False,
+    confirmed: bool = False,
+    confirmed_by: int | None = None,
     notes: list[str] | None = None,
 ) -> int:
-    """Save a planned page as a draft. Nothing is called until it is approved."""
+    """Save a planned page as a draft. Nothing is called until it is approved.
+
+    The draft starts **unconfirmed**, and :func:`approve_run` refuses an
+    unconfirmed run, so a page nobody has read cannot reach a child.  Pass
+    ``confirmed=True`` only where there is no screen to press Confirm on - the
+    command line tools and the demo export - and it is recorded as a
+    confirmation with no teacher's name against it.
+    """
+    confirmed_at = _now() if (confirmed or confirmed_by is not None) else None
     cursor = connection.execute(
         """
         INSERT INTO runs
-            (class_id, status, page, subject, book_id, language_code,
-             passage_text, passage_source, call_at, transcript, demo,
+            (class_id, status, page, subject, book_id, book_name, upload_id,
+             language_code, passage_text, extracted_text, passage_source,
+             confirmed_by, confirmed_at, call_at, transcript, demo,
              notes_json, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         """,
         (
@@ -921,9 +1466,14 @@ def create_run(
             page,
             subject,
             book_id,
+            book_name,
+            upload_id,
             language_code,
             passage_text,
+            extracted_text or passage_text,
             passage_source,
+            confirmed_by,
+            confirmed_at,
             call_at,
             transcript,
             1 if demo else 0,
@@ -948,6 +1498,11 @@ def _run_from_row(row: sqlite3.Row) -> Run:
         book_id=row["book_id"],
         language_code=row["language_code"],
         passage_source=row["passage_source"],
+        extracted_text=row["extracted_text"],
+        confirmed_by=row["confirmed_by"],
+        confirmed_at=row["confirmed_at"],
+        upload_id=row["upload_id"],
+        book_name=row["book_name"],
         transcript=row["transcript"],
         demo=bool(row["demo"]),
         campaign_id=row["campaign_id"],
@@ -957,18 +1512,89 @@ def _run_from_row(row: sqlite3.Row) -> Run:
     )
 
 
-def get_run(connection: sqlite3.Connection, run_id: int) -> Run:
+def get_run(
+    connection: sqlite3.Connection, run_id: int, teacher_id: int | None = None
+) -> Run:
+    """One evening's run.  With ``teacher_id``, only if its class is hers."""
     row = connection.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
     if row is None:
         raise StoreError(f"there is no run {run_id}")
-    return _run_from_row(row)
+    run = _run_from_row(row)
+    if teacher_id is not None:
+        # Raises NotYourClass, which the API answers as a 404, so a run number
+        # typed into the address bar tells a teacher nothing about anybody
+        # else's evening.
+        get_class(connection, run.class_id, teacher_id)
+    return run
 
 
-def list_runs(connection: sqlite3.Connection, limit: int = 20) -> list[Run]:
-    rows = connection.execute(
-        "SELECT * FROM runs ORDER BY id DESC LIMIT ?", (limit,)
-    ).fetchall()
+def list_runs(
+    connection: sqlite3.Connection,
+    limit: int = 20,
+    teacher_id: int | None = None,
+) -> list[Run]:
+    """The last few evenings, newest first; hers alone when a teacher is given."""
+    if teacher_id is None:
+        rows = connection.execute(
+            "SELECT * FROM runs ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+    else:
+        rows = connection.execute(
+            """
+            SELECT runs.* FROM runs
+              JOIN classes ON classes.id = runs.class_id
+             WHERE classes.teacher_id = ?
+             ORDER BY runs.id DESC LIMIT ?
+            """,
+            (teacher_id, limit),
+        ).fetchall()
     return [_run_from_row(row) for row in rows]
+
+
+def confirm_passage(
+    connection: sqlite3.Connection,
+    run_id: int,
+    *,
+    passage_text: str,
+    teacher_id: int | None = None,
+) -> Run:
+    """She has read the page and pressed Confirm.  Returns the run as it now is.
+
+    ``passage_text`` is the text as she corrected it, and it replaces whatever
+    Document AI read: from here on it is what the call reads out, what the
+    child is scored against and what the teacher's morning list shows.  What
+    Document AI originally read stays in ``extracted_text``.
+
+    Confirming an already-approved run is refused: its calls have gone out
+    against the text that was confirmed then, and changing the passage
+    afterwards would score a child against a page they were never read.
+    """
+    run = get_run(connection, run_id, teacher_id)
+    if run.approved:
+        raise StoreError(
+            f"run {run_id} was approved at {run.approved_at}, so its page can "
+            f"no longer be changed. Plan tonight's page again instead."
+        )
+    text = passage_text.strip()
+    if not text:
+        raise StoreError("a confirmed passage cannot be empty")
+    connection.execute(
+        "UPDATE runs SET passage_text = ?, confirmed_by = ?, confirmed_at = ? "
+        "WHERE id = ?",
+        (text, teacher_id, _now(), run_id),
+    )
+    connection.commit()
+    return get_run(connection, run_id)
+
+
+def unconfirm_passage(connection: sqlite3.Connection, run_id: int) -> None:
+    """Take a confirmation back off a draft, so it has to be checked again."""
+    connection.execute(
+        "UPDATE runs SET confirmed_by = NULL, confirmed_at = NULL "
+        "WHERE id = ? AND approved_at IS NULL",
+        (run_id,),
+    )
+    connection.commit()
 
 
 def approve_run(
@@ -984,6 +1610,16 @@ def approve_run(
         raise StoreError(
             f"run {run_id} was already approved at {run.approved_at}; the calls "
             "for tonight have been scheduled once already"
+        )
+    if not run.confirmed:
+        # The other rule that lives in this file, beside consent: a page a
+        # teacher has not read and confirmed is never read to a child.  It is
+        # checked here rather than in the API so that no code path - a route, a
+        # command line tool, a background task - can get round it.
+        raise PassageNotConfirmed(
+            f"page {run.page} has not been confirmed yet, so tonight's calls "
+            f"cannot be scheduled. Open the page, check the text against the "
+            f"page image, and press Confirm."
         )
     connection.execute(
         "UPDATE runs SET status = ?, approved_at = ?, campaign_id = ? WHERE id = ?",
@@ -1704,3 +2340,212 @@ def save_register_upload(
             "called until their parent says yes on a consent call"
         ),
     }
+
+
+# ---------------------------------------------------------------------------
+# The teacher's own bookshelf: the textbooks she uploaded.
+#
+# Unlike a register photo, an uploaded textbook *is* kept.  It is a printed
+# schoolbook page: it holds no child's name, no parent's number and nothing
+# anybody said.  It has to stay because the confirm screen shows her the page
+# beside the text it read, and because tomorrow's page is in the same book.
+# ---------------------------------------------------------------------------
+
+#: A whole textbook PDF.
+UPLOAD_PDF = "pdf"
+#: A photograph of one page, for a book she has no PDF of.
+UPLOAD_PAGE_PHOTO = "page_photo"
+UPLOAD_KINDS = (UPLOAD_PDF, UPLOAD_PAGE_PHOTO)
+
+
+@dataclass(frozen=True)
+class TextbookUpload:
+    """One book on one class's shelf."""
+
+    id: int
+    class_id: int
+    teacher_id: int
+    kind: str
+    book_name: str
+    subject: str = ""
+    language_code: str = "hi-IN"
+    filename: str = ""
+    stored_path: str = ""
+    media_type: str = "application/pdf"
+    page_count: int | None = None
+    first_printed_page: int = 1
+    created_at: str = ""
+
+    @property
+    def is_page_photo(self) -> bool:
+        """A photograph of a single page has one page and no page numbering."""
+        return self.kind == UPLOAD_PAGE_PHOTO
+
+    @property
+    def last_printed_page(self) -> int | None:
+        """The highest page number printed in this PDF, if we know its length."""
+        if self.page_count is None:
+            return None
+        return self.page_count + self.first_printed_page - 1
+
+    def pdf_page_for(self, printed_page: int) -> int:
+        """The PDF's own page number for the number printed on the paper.
+
+        The same conversion :class:`paathshaam.textbooks.TextBook` does for a
+        book on the shelf, so a page the teacher asks for means the same thing
+        whichever shelf the book came from.
+        """
+        if self.is_page_photo:
+            return 1
+        if printed_page < 1:
+            raise PageNotInBook(f"page {printed_page} is not a page number")
+        pdf_page = printed_page - self.first_printed_page + 1
+        if pdf_page < 1:
+            raise PageNotInBook(
+                f"{self.book_name}: page {printed_page} is before this PDF, "
+                f"which starts at printed page {self.first_printed_page}"
+            )
+        if self.page_count is not None and pdf_page > self.page_count:
+            raise PageNotInBook(
+                f"{self.book_name}: page {printed_page} is not in this PDF, "
+                f"which runs from page {self.first_printed_page} to page "
+                f"{self.last_printed_page}"
+            )
+        return pdf_page
+
+    def to_dict(self) -> dict[str, Any]:
+        """The book as the page shows it.
+
+        ``stored_path`` is left out on purpose: where the file sits on the
+        server is nothing a browser needs, and the page itself is served by id
+        through a route that checks the session.
+        """
+        return {
+            "id": self.id,
+            "class_id": self.class_id,
+            "kind": self.kind,
+            "is_page_photo": self.is_page_photo,
+            "book_name": self.book_name,
+            "subject": self.subject,
+            "language_code": self.language_code,
+            "filename": self.filename,
+            "page_count": self.page_count,
+            "first_printed_page": self.first_printed_page,
+            "last_printed_page": self.last_printed_page,
+            "created_at": self.created_at,
+        }
+
+
+class PageNotInBook(StoreError):
+    """The page number the teacher asked for is not in this book."""
+
+
+def _upload_from_row(row: sqlite3.Row) -> TextbookUpload:
+    return TextbookUpload(
+        id=row["id"],
+        class_id=row["class_id"],
+        teacher_id=row["teacher_id"],
+        kind=row["kind"],
+        book_name=row["book_name"],
+        subject=row["subject"],
+        language_code=row["language_code"],
+        filename=row["filename"],
+        stored_path=row["stored_path"],
+        media_type=row["media_type"],
+        page_count=row["page_count"],
+        first_printed_page=row["first_printed_page"],
+        created_at=row["created_at"],
+    )
+
+
+def add_textbook_upload(
+    connection: sqlite3.Connection,
+    *,
+    class_id: int,
+    teacher_id: int,
+    kind: str,
+    book_name: str,
+    stored_path: str,
+    filename: str = "",
+    subject: str = "",
+    language_code: str = "hi-IN",
+    media_type: str = "application/pdf",
+    page_count: int | None = None,
+    first_printed_page: int = 1,
+) -> int:
+    """Put one uploaded book on a class's shelf.  Returns its id."""
+    if kind not in UPLOAD_KINDS:
+        raise StoreError(f"a textbook upload is {' or '.join(UPLOAD_KINDS)}, not {kind!r}")
+    cursor = connection.execute(
+        """
+        INSERT INTO textbook_uploads
+            (class_id, teacher_id, kind, book_name, subject, language_code,
+             filename, stored_path, media_type, page_count,
+             first_printed_page, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        RETURNING id
+        """,
+        (
+            class_id,
+            teacher_id,
+            kind,
+            book_name,
+            subject,
+            language_code,
+            filename,
+            stored_path,
+            media_type,
+            page_count,
+            first_printed_page,
+            _now(),
+        ),
+    )
+    upload_id = int(cursor.fetchone()[0])
+    connection.commit()
+    return upload_id
+
+
+def list_textbook_uploads(
+    connection: sqlite3.Connection, class_id: int
+) -> list[TextbookUpload]:
+    """One class's shelf, newest first."""
+    rows = connection.execute(
+        "SELECT * FROM textbook_uploads WHERE class_id = ? ORDER BY id DESC",
+        (class_id,),
+    ).fetchall()
+    return [_upload_from_row(row) for row in rows]
+
+
+def get_textbook_upload(
+    connection: sqlite3.Connection,
+    upload_id: int,
+    teacher_id: int | None = None,
+) -> TextbookUpload:
+    """One uploaded book.  With ``teacher_id``, only if it is hers."""
+    row = connection.execute(
+        "SELECT * FROM textbook_uploads WHERE id = ?", (upload_id,)
+    ).fetchone()
+    if row is None:
+        raise StoreError(f"there is no uploaded book {upload_id}")
+    upload = _upload_from_row(row)
+    if teacher_id is not None and upload.teacher_id != teacher_id:
+        raise NotYourClass(f"there is no uploaded book {upload_id} on your shelf")
+    return upload
+
+
+def delete_textbook_upload(connection: sqlite3.Connection, upload_id: int) -> str:
+    """Forget an uploaded book and return the file's path, for the caller to unlink.
+
+    The row goes first so a file that cannot be deleted leaves nothing pointing
+    at it.  Any run that was planned from this book keeps its confirmed text -
+    that is what the children read - and simply loses the page image.
+    """
+    row = connection.execute(
+        "SELECT stored_path FROM textbook_uploads WHERE id = ?", (upload_id,)
+    ).fetchone()
+    if row is None:
+        raise StoreError(f"there is no uploaded book {upload_id}")
+    path = str(row["stored_path"] or "")
+    connection.execute("DELETE FROM textbook_uploads WHERE id = ?", (upload_id,))
+    connection.commit()
+    return path

@@ -179,8 +179,18 @@ uvicorn paathshaam.api:app --reload --port 8000
 | `POST /api/register/{id}/fix/voice` | correct one row by saying it; **nothing changes yet** |
 | `POST /api/register/{id}/fix/confirm` | she read the change back and agreed; now it is written |
 | `POST /api/register/{id}/save` | the checked rows become children, **every one with no consent** |
-| `POST /api/plan` | she typed the sentence |
-| `POST /api/plan/voice` | she pressed the microphone; Saaras writes it down and the audio is deleted at once |
+| `POST /api/auth/signup` | a new teacher's account; the password is bcrypt-hashed and never stored |
+| `POST /api/auth/signin` | sign in; sets the session cookie |
+| `POST /api/auth/signout` | sign out; the session row is deleted |
+| `GET /api/auth/me` | who is signed in, and her profile |
+| `GET`/`POST /api/teacher/profile` | her name, school, classes, language and usual call time |
+| `POST /api/classes/{id}/books` | she uploads the class's textbook PDF, or a photograph of one page |
+| `GET /api/classes/{id}/books` | that class's shelf |
+| `GET /api/books/{id}/page-view` | the page itself, to show beside the text |
+| `POST /api/understand` | she typed the sentence; this only **fills in the form**, and reads no page |
+| `POST /api/understand/voice` | she pressed the microphone; Saaras writes it down and the audio is deleted at once |
+| `POST /api/reading` | the form: this class, this book, this page. Reads that one page and saves an **unconfirmed** draft |
+| `POST /api/runs/{id}/confirm` | she has read the page beside the text: **the safety step**. Only confirmed text is ever called or scored |
 | `GET /api/classes/{id}/children` | the class list, with each child's consent state |
 | `POST /api/children/{id}/consent-call` | ask one parent for consent; their phone rings now |
 | `POST /api/classes/{id}/consent-calls` | ask everyone in the class who has not answered yet |
@@ -284,7 +294,11 @@ outside world are swapped.
 **What demo mode does not replace is the Sarvam key.** It swaps out the
 *telephone*, which is the thing a KYC approval holds up - planning still goes
 through the real Saaras, the real Sarvam 105B and the real Document AI, so
-`POST /api/plan` needs `SARVAM_API_KEY` like any other run. With no key at all
+Every route under `/api/` needs a signed-in teacher, bar the four
+`/api/auth/` ones and `/call-webhook`, which carries Sarvam's own token
+instead. A teacher only ever sees her own classes and children.
+
+`POST /api/reading` needs `SARVAM_API_KEY` like any other run. With no key at all
 the screens still load and a run planned earlier still reports, but a new
 sentence cannot be understood and the page says so.
 

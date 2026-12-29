@@ -59,6 +59,8 @@ def run_id(db) -> int:
         page=32,
         passage_text=PASSAGE,
         call_at="2026-12-26T19:00",
+        # A run made straight in a test has no screen to press Confirm on.
+        confirmed=True,
     )
 
 
@@ -297,6 +299,8 @@ def test_the_morning_list_shows_what_the_call_practised_and_the_alert(
             page=32,
             passage_text=PASSAGE,
             call_at="2026-12-24T19:00",
+            # A run made straight in a test has no screen to press Confirm on.
+            confirmed=True,
         )
         earlier = start_reading(db, run_id=earlier_run, child_id=child_id)
         record_practised_words(

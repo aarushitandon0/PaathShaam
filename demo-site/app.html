@@ -18,6 +18,14 @@
 </header>
 
 <main>
+  <div class="whoami" id="whoami" hidden>
+    <span class="name" id="whoami-name"></span>
+    <span class="where" id="whoami-school"></span>
+    <span class="grow"></span>
+    <button type="button" id="edit-profile">Your details</button>
+    <button type="button" id="signout">Sign out</button>
+  </div>
+
   <div class="banner demo" id="demo-banner" hidden>
     <span aria-hidden="true">●</span>
     <div>
@@ -32,11 +40,16 @@
     <div><strong id="error-title">Something went wrong</strong><p id="error-body"></p></div>
   </div>
 
+  <div class="banner good" id="saved" hidden>
+    <span aria-hidden="true">✓</span>
+    <div><strong>Saved</strong><p id="saved-body"></p></div>
+  </div>
+
   <div class="banner" id="no-demo-run" hidden>
     <span aria-hidden="true">→</span>
     <div>
       <strong>The demo class has no evening yet</strong>
-      <p>Say a page for <span id="no-demo-class">the demo class</span> below and
+      <p>Set a page for <span id="no-demo-class">the demo class</span> below and
          approve it. The morning list appears as each reading is scored, and
          that is the page the landing page's button opens from then on.</p>
     </div>
@@ -50,11 +63,50 @@
     </div>
   </div>
 
+  <!-- Her details. Folded away by default: it is set once and then forgotten,
+       and her name and school are already on the strip at the top. -->
+  <section class="card" id="profile-card" hidden>
+    <header>
+      <h3>Your details</h3>
+      <span class="muted">the call says your name and your school out loud</span>
+    </header>
+
+    <label for="profile-name">Your name, as the call should say it</label>
+    <input type="text" id="profile-name" placeholder="Sunita madam">
+
+    <div class="spacer"></div>
+    <label for="profile-school">Your school</label>
+    <input type="text" id="profile-school" placeholder="Zilla Parishad School">
+
+    <div class="spacer"></div>
+    <label for="profile-classes">The classes you teach</label>
+    <input type="text" id="profile-classes" placeholder="Class 3B, Class 4A">
+
+    <div class="spacer"></div>
+    <label for="profile-language">The language the calls are in</label>
+    <select id="profile-language"></select>
+
+    <div class="spacer"></div>
+    <label for="profile-time">When the calls usually go out</label>
+    <input type="time" id="profile-time" value="19:00">
+    <p class="muted">
+      Filled in for you every evening. You can change it for one evening on the
+      form below without changing this.
+    </p>
+
+    <div class="spacer"></div>
+    <div class="row">
+      <button type="button" class="primary" id="save-profile">Save my details</button>
+      <button type="button" id="close-profile">Close</button>
+      <span class="muted" id="profile-state"></span>
+    </div>
+  </section>
+
   <h2>Tonight's page</h2>
   <p class="lede">
-    Press the microphone and say the class and the page, or type it. Nothing is
-    called until you have read the page and pressed the button on the next
-    screen.
+    Pick the class, the book and the page. Or press the microphone and say it,
+    and the form fills itself in for you to check. Nothing is called until you
+    have read the page and pressed the button two screens from here.
   </p>
 
   <section class="card">
@@ -62,6 +114,10 @@
       <h3>Say it</h3>
       <span class="muted" id="say-state"></span>
     </header>
+    <p class="muted">
+      Saying it only fills in the form below. Nothing is read, saved or called
+      until you press the button yourself.
+    </p>
 
     <div class="row">
       <button type="button" class="primary big mic" id="mic" aria-pressed="false">
@@ -75,10 +131,48 @@
       <div class="row">
         <input type="text" id="sentence" autocomplete="off"
                placeholder="Class 3B, page 32">
-        <button type="button" id="plan">Find the page</button>
+        <button type="button" id="plan">Fill in the form</button>
       </div>
       <ul class="examples" id="examples"></ul>
     </div>
+  </section>
+
+  <section class="card">
+    <header>
+      <h3>Tonight's reading</h3>
+      <span class="muted" id="reading-state"></span>
+    </header>
+
+    <label for="form-class">The class</label>
+    <select id="form-class"></select>
+
+    <div class="spacer"></div>
+    <label for="form-book">The book</label>
+    <select id="form-book"></select>
+    <p class="muted" id="no-books" hidden>
+      This class has no textbook yet. Open the class and upload its textbook
+      PDF, or photograph the page you want read.
+    </p>
+
+    <div class="spacer"></div>
+    <label for="form-page">The page number printed on the page</label>
+    <input type="text" id="form-page" inputmode="numeric" placeholder="32">
+
+    <div class="spacer"></div>
+    <label for="form-time">When the calls go out</label>
+    <input type="time" id="form-time">
+
+    <div class="spacer"></div>
+    <div class="row">
+      <button type="button" class="primary big" id="read-page">
+        Read this page
+      </button>
+      <span class="muted" id="read-state"></span>
+    </div>
+    <p class="muted">
+      Document AI reads that one page. You check it on the next screen before
+      anything is scheduled.
+    </p>
   </section>
 
   <section class="card">
@@ -87,9 +181,9 @@
       <span class="muted" id="classes-summary"></span>
     </header>
     <p class="muted">
-      One class per row. Open a class to photograph its register page, check
-      the rows, and ask each family for consent. A child is only ever called
-      after their own parent has said yes.
+      One class per row. Open a class to upload its textbook, photograph its
+      register page, check the rows, and ask each family for consent. A child is
+      only ever called after their own parent has said yes.
     </p>
     <ul class="children" id="classes"></ul>
   </section>
@@ -113,11 +207,20 @@
 <script src="static-demo.js"></script>
 <script src="app.js"></script>
 <script>
-/* The first screen. Everything here produces a *draft* run: the only thing
-   that ever places a call is the button on approve.html. */
+/* The first screen. Everything here produces a *draft* run that nobody has
+   confirmed: the page is checked on confirm.html, and the only thing that ever
+   places a call is the button on approve.html. */
 
 const sentenceBox = document.getElementById('sentence');
 const planButton = document.getElementById('plan');
+const classSelect = document.getElementById('form-class');
+const bookSelect = document.getElementById('form-book');
+const pageBox = document.getElementById('form-page');
+const timeBox = document.getElementById('form-time');
+
+/** Every class of hers, by id, so the book list can be refilled when she
+ *  changes the class without asking the server again. */
+const booksByClass = new Map();
 
 /** The examples are the sentence she would actually say, in her own words. */
 const EXAMPLES = [
@@ -126,21 +229,133 @@ const EXAMPLES = [
   'कक्षा 3B, पेज 32',
 ];
 
-/** A draft run is ready: go and check it. */
-function goToApproval(plan) {
-  location.href = `approve.html?run=${plan.run_id}`;
+/** The languages a call can actually be spoken in, with the name Bulbul has a
+ *  voice for. Kept in step with normalize.CALL_LANGUAGE_NAMES on the server. */
+const LANGUAGES = [
+  ['hi-IN', 'Hindi'], ['bn-IN', 'Bengali'], ['gu-IN', 'Gujarati'],
+  ['kn-IN', 'Kannada'], ['ml-IN', 'Malayalam'], ['mr-IN', 'Marathi'],
+  ['od-IN', 'Odia'], ['pa-IN', 'Punjabi'], ['ta-IN', 'Tamil'],
+  ['te-IN', 'Telugu'], ['en-IN', 'English'],
+];
+
+/* ---------------------------------------------------------------- */
+/* Her details                                                        */
+/* ---------------------------------------------------------------- */
+
+function fillProfileForm(teacher) {
+  document.getElementById('profile-name').value = teacher.name || '';
+  document.getElementById('profile-school').value = teacher.school_name || '';
+  document.getElementById('profile-classes').value = teacher.classes_taught || '';
+  document.getElementById('profile-language').value = teacher.language_code || 'hi-IN';
+  document.getElementById('profile-time').value = teacher.default_call_time || '19:00';
 }
 
-async function planFromSentence(sentence) {
+document.getElementById('edit-profile').addEventListener('click', () => {
+  const card = document.getElementById('profile-card');
+  card.hidden = !card.hidden;
+  if (!card.hidden) { document.getElementById('profile-name').focus(); }
+});
+
+document.getElementById('close-profile').addEventListener('click', () => {
+  document.getElementById('profile-card').hidden = true;
+});
+
+document.getElementById('save-profile').addEventListener('click', async () => {
+  hideError();
+  const state = document.getElementById('profile-state');
+  state.textContent = 'Saving…';
+  try {
+    const result = await postJSON('/api/teacher/profile', {
+      name: document.getElementById('profile-name').value,
+      school_name: document.getElementById('profile-school').value,
+      classes_taught: document.getElementById('profile-classes').value,
+      language_code: document.getElementById('profile-language').value,
+      default_call_time: document.getElementById('profile-time').value,
+    });
+    document.getElementById('whoami-name').textContent =
+      result.teacher.display_name;
+    document.getElementById('whoami-school').textContent =
+      result.teacher.school_name;
+    document.getElementById('saved-body').textContent =
+      'Your name and your school are what the call says out loud on every '
+      + 'evening from now on.';
+    document.getElementById('saved').hidden = false;
+    document.getElementById('profile-card').hidden = true;
+  } catch (err) {
+    showError('Your details could not be saved', err);
+  } finally {
+    state.textContent = '';
+  }
+});
+
+document.getElementById('signout').addEventListener('click', signOut);
+
+/* ---------------------------------------------------------------- */
+/* The form                                                           */
+/* ---------------------------------------------------------------- */
+
+function option(value, label) {
+  const element = document.createElement('option');
+  element.value = String(value);
+  element.textContent = label;
+  return element;
+}
+
+/** Put one class's books in the book list, and say so when there are none. */
+function fillBooks(classId) {
+  const books = booksByClass.get(Number(classId)) || [];
+  bookSelect.innerHTML = '';
+  books.forEach((book) => {
+    const pages = book.is_page_photo
+      ? 'one photographed page'
+      : `pages ${book.first_printed_page}–${book.last_printed_page}`;
+    bookSelect.appendChild(option(book.id, `${book.book_name} (${pages})`));
+  });
+  const none = books.length === 0;
+  bookSelect.disabled = none;
+  document.getElementById('no-books').hidden = !none;
+  document.getElementById('read-page').disabled = none;
+}
+
+classSelect.addEventListener('change', () => fillBooks(classSelect.value));
+
+/** Ask the server for one class's shelf, once, and remember it. */
+async function loadBooks(classId) {
+  if (booksByClass.has(Number(classId))) { return; }
+  try {
+    const data = await getJSON(`/api/classes/${classId}/books`);
+    booksByClass.set(Number(classId), data.books);
+  } catch (err) {
+    booksByClass.set(Number(classId), []);
+  }
+}
+
+/** She said or typed the sentence: fill the form in and let her check it. */
+async function fillFormFromSentence(sentence) {
   hideError();
   const state = document.getElementById('say-state');
-  state.textContent = 'Reading the page out of the textbook…';
+  state.textContent = 'Working out what you said…';
   planButton.disabled = true;
   try {
-    goToApproval(await postJSON('/api/plan', { sentence }));
-  } catch (err) {
-    showError('That page could not be found', err);
+    const heard = await postJSON('/api/understand', { sentence });
+    const form = heard.form;
+    if (form.class_id) {
+      classSelect.value = String(form.class_id);
+      await loadBooks(form.class_id);
+      fillBooks(form.class_id);
+    }
+    if (form.upload_id) { bookSelect.value = String(form.upload_id); }
+    if (form.page) { pageBox.value = String(form.page); }
+    if (form.call_at) { timeBox.value = form.call_at.slice(11, 16); }
+    document.getElementById('reading-state').textContent =
+      `from “${heard.heard}” — check it`;
     state.textContent = '';
+    document.getElementById('read-page').scrollIntoView(
+      { block: 'center', behavior: 'smooth' });
+  } catch (err) {
+    showError('That was not clear enough', err);
+    state.textContent = '';
+  } finally {
     planButton.disabled = false;
   }
 }
@@ -151,7 +366,7 @@ planButton.addEventListener('click', () => {
     showError('Nothing to look up', 'Say or type the class and the page first.');
     return;
   }
-  planFromSentence(sentence);
+  fillFormFromSentence(sentence);
 });
 
 sentenceBox.addEventListener('keydown', (event) => {
@@ -173,9 +388,23 @@ recordOnce(
       body.append('audio', blob, 'tonight.webm');
       body.append('language', 'unknown');
       document.getElementById('say-state').textContent =
-        'Reading the page out of the textbook…';
+        'Working out what you said…';
       try {
-        goToApproval(await postForm('/api/plan/voice', body));
+        const heard = await postForm('/api/understand/voice', body);
+        /* The spoken route answers in the same shape as the typed one, so the
+           form is filled in exactly the same way. */
+        const form = heard.form;
+        if (form.class_id) {
+          classSelect.value = String(form.class_id);
+          await loadBooks(form.class_id);
+          fillBooks(form.class_id);
+        }
+        if (form.upload_id) { bookSelect.value = String(form.upload_id); }
+        if (form.page) { pageBox.value = String(form.page); }
+        if (form.call_at) { timeBox.value = form.call_at.slice(11, 16); }
+        document.getElementById('reading-state').textContent =
+          `from “${heard.heard}” — check it`;
+        document.getElementById('say-state').textContent = '';
       } catch (err) {
         showError('That was not clear enough', err);
         document.getElementById('say-state').textContent = '';
@@ -183,6 +412,49 @@ recordOnce(
     },
   }
 );
+
+/** The one button that spends a page of Document AI. */
+document.getElementById('read-page').addEventListener('click', async () => {
+  hideError();
+  const page = parseInt(pageBox.value.trim(), 10);
+  if (!classSelect.value || !bookSelect.value) {
+    showError('Pick the class and the book first',
+      'Upload the class’s textbook if there is none on its shelf.');
+    return;
+  }
+  if (!Number.isInteger(page) || page < 1) {
+    showError('That is not a page number',
+      'Type the number printed on the page, for example 32.');
+    return;
+  }
+
+  const button = document.getElementById('read-page');
+  button.disabled = true;
+  document.getElementById('read-state').textContent =
+    'Reading that page out of the book…';
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const plan = await postJSON('/api/reading', {
+      class_id: Number(classSelect.value),
+      upload_id: Number(bookSelect.value),
+      page,
+      call_at: timeBox.value ? `${today}T${timeBox.value}` : '',
+      heard: sentenceBox.value.trim(),
+    });
+    location.href = `confirm.html?run=${plan.run_id}`;
+  } catch (err) {
+    /* Everything the confirm step blocks on arrives here: a page that is not
+       in the book, a page that came back empty or far too short, and a page in
+       the wrong language for the class. Nothing was saved. */
+    showError('That page cannot be tonight’s reading', err);
+    document.getElementById('read-state').textContent = '';
+    button.disabled = false;
+  }
+});
+
+/* ---------------------------------------------------------------- */
+/* The register and the history                                       */
+/* ---------------------------------------------------------------- */
 
 /** One class on the register, with how many of its children may be called. */
 function classRow(school_class) {
@@ -211,7 +483,10 @@ function classRow(school_class) {
 /** One past evening, with the one link that is useful for it. */
 function runRow(run) {
   const tr = document.createElement('tr');
-  [run.class_label, `Page ${run.page}`, run.call_time_label, run.status]
+  const state = run.approved
+    ? run.status
+    : (run.confirmed ? 'confirmed, not called' : 'needs checking');
+  [run.class_label, `Page ${run.page}`, run.call_time_label, state]
     .forEach((text) => {
       const td = document.createElement('td');
       td.textContent = text;
@@ -220,16 +495,30 @@ function runRow(run) {
 
   const last = document.createElement('td');
   const link = document.createElement('a');
-  link.href = run.approved
-    ? `report.html?run=${run.id}`
-    : `approve.html?run=${run.id}`;
-  link.textContent = run.approved ? 'the morning list' : 'check and approve';
+  if (run.approved) {
+    link.href = `report.html?run=${run.id}`;
+    link.textContent = 'the morning list';
+  } else if (run.confirmed) {
+    link.href = `approve.html?run=${run.id}`;
+    link.textContent = 'check who is called';
+  } else {
+    link.href = `confirm.html?run=${run.id}`;
+    link.textContent = 'check the page';
+  }
   last.appendChild(link);
   tr.appendChild(last);
   return tr;
 }
 
 async function load() {
+  const teacher = await showWhoAmI();
+  if (!teacher) { return; }
+
+  const select = document.getElementById('profile-language');
+  LANGUAGES.forEach(([code, name]) => select.appendChild(option(code, name)));
+  fillProfileForm(teacher);
+  timeBox.value = teacher.default_call_time || '19:00';
+
   const settings = await getJSON('/api/settings').catch(() => null);
   if (settings) {
     showDemoBanner(settings.demo_mode);
@@ -257,12 +546,23 @@ async function load() {
     const data = await getJSON('/api/classes');
     const list = document.getElementById('classes');
     list.innerHTML = '';
-    data.classes.forEach((school_class) => list.appendChild(classRow(school_class)));
+    classSelect.innerHTML = '';
+    data.classes.forEach((school_class) => {
+      list.appendChild(classRow(school_class));
+      classSelect.appendChild(option(school_class.id, school_class.label));
+    });
     document.getElementById('classes-heading').textContent =
       `The register (${data.classes.length})`;
     document.getElementById('classes-summary').textContent = data.classes.length
       ? `${data.classes.reduce((n, c) => n + c.consented, 0)} children may be called`
       : 'no classes yet';
+
+    if (data.classes.length) {
+      await loadBooks(data.classes[0].id);
+      fillBooks(data.classes[0].id);
+    } else {
+      fillBooks(null);
+    }
 
     // The landing page sends her here when the demo class has no evening yet.
     if (params().get('demo') === 'no-run' && data.classes.length) {

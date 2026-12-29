@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paathshaam — sign in</title>
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="demo-site.css">
+</head>
+<body>
+<aside class="demo-site-banner"><p><strong>This is a demo with a made-up class.</strong> It isn't connected to phones or to Sarvam, so no calls are placed and nothing is recorded. The real app runs from the <a href="https://github.com/aarushitandon0/paathshaam">GitHub repo</a>.</p></aside>
+
+<header class="site">
+  <h1><a href="index.html">पाठशाम</a></h1>
+  <p>Sign in to your own register. A teacher only ever sees her own classes.</p>
+  <nav><a href="index.html">What this is</a></nav>
+</header>
+
+<main>
+  <div class="banner demo" id="demo-login-banner" hidden>
+    <span aria-hidden="true">●</span>
+    <div>
+      <strong>Trying this out?</strong>
+      <p>There is a demo account with one made-up class of four children on
+         reserved placeholder numbers that nothing in this app can dial.
+         <button type="button" id="fill-demo">Fill in the demo login</button></p>
+    </div>
+  </div>
+
+  <div class="banner bad" id="error" hidden>
+    <span aria-hidden="true">!</span>
+    <div><strong id="error-title">That did not work</strong><p id="error-body"></p></div>
+  </div>
+
+  <div class="banner" id="signed-out" hidden>
+    <span aria-hidden="true">→</span>
+    <div>
+      <strong>You have been signed out</strong>
+      <p>Sign in again to get back to your register.</p>
+    </div>
+  </div>
+
+  <section class="card">
+    <header>
+      <h2 id="form-heading">Sign in</h2>
+      <span class="muted" id="form-state"></span>
+    </header>
+
+    <form id="auth-form" autocomplete="on">
+      <label for="email">Your email</label>
+      <input type="email" id="email" name="email" autocomplete="username"
+             required placeholder="sunita@school.example">
+
+      <div class="spacer"></div>
+
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password"
+             autocomplete="current-password" required>
+      <p class="muted" id="password-hint" hidden>
+        At least 8 characters. It is stored only as a bcrypt hash, never as
+        the password itself.
+      </p>
+
+      <!-- Only on the sign-up side. Everything here is also editable later on
+           her own page, so nothing is asked twice and nothing is required. -->
+      <div id="signup-only" hidden>
+        <div class="spacer"></div>
+        <label for="name">Your name, as the call should say it</label>
+        <input type="text" id="name" autocomplete="name"
+               placeholder="Sunita madam">
+
+        <div class="spacer"></div>
+        <label for="school">Your school</label>
+        <input type="text" id="school" autocomplete="organization"
+               placeholder="Zilla Parishad School">
+      </div>
+
+      <div class="spacer"></div>
+      <div class="row">
+        <button type="submit" class="primary big" id="submit">Sign in</button>
+        <button type="button" id="switch">I do not have an account yet</button>
+      </div>
+    </form>
+  </section>
+
+  <p class="muted">
+    Children's names, their parents' numbers and every reading stay behind this
+    sign-in. Nothing on a child is shown to anybody but the teacher whose class
+    they are in.
+  </p>
+</main>
+
+<script src="static-demo.js"></script>
+<script src="app.js"></script>
+<script>
+/* Sign in, or sign up. The only teacher screen that does not need a session,
+   because it is how one is got.
+
+   Which page she was trying to reach is remembered in ?next= by the server's
+   own redirect, so signing in puts her back where she was going. */
+
+let mode = 'signin';
+
+const form = document.getElementById('auth-form');
+const submit = document.getElementById('submit');
+const switcher = document.getElementById('switch');
+const state = document.getElementById('form-state');
+
+/** Where to go once she is in: the page she was after, or her own page. */
+function nextPage() {
+  const fallback = window.PAATHSHAAM_APP_URL || '/app';
+  const wanted = params().get('next') || fallback;
+  /* Only ever somewhere on this same site: a ?next= pointing at another host
+     would turn this page into a way of sending a teacher to a stranger's. A
+     path starting with // is exactly that, so it is refused with the rest. */
+  const sameSite = !wanted.includes(':')
+    && !wanted.startsWith('//')
+    && (wanted.startsWith('/') || /^[\w.-]+\.html(\?.*)?$/.test(wanted));
+  return sameSite ? wanted : fallback;
+}
+
+function setMode(next) {
+  mode = next;
+  const signingUp = mode === 'signup';
+  document.getElementById('form-heading').textContent =
+    signingUp ? 'Make an account' : 'Sign in';
+  submit.textContent = signingUp ? 'Make my account' : 'Sign in';
+  switcher.textContent = signingUp
+    ? 'I already have an account'
+    : 'I do not have an account yet';
+  document.getElementById('signup-only').hidden = !signingUp;
+  document.getElementById('password-hint').hidden = !signingUp;
+  document.getElementById('password').setAttribute(
+    'autocomplete', signingUp ? 'new-password' : 'current-password');
+  hideError();
+}
+
+switcher.addEventListener('click', () => {
+  setMode(mode === 'signup' ? 'signin' : 'signup');
+});
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  hideError();
+  const email = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  if (!email || !password) {
+    showError('Something is missing', 'Fill in both your email and password.');
+    return;
+  }
+
+  submit.disabled = true;
+  state.textContent = mode === 'signup' ? 'Making your account…' : 'Signing in…';
+  try {
+    const body = { email, password };
+    if (mode === 'signup') {
+      body.name = document.getElementById('name').value.trim();
+      body.school_name = document.getElementById('school').value.trim();
+    }
+    await postJSON(`/api/auth/${mode}`, body);
+    location.href = nextPage();
+  } catch (err) {
+    showError(
+      mode === 'signup' ? 'That account could not be made' : 'Could not sign in',
+      err
+    );
+    state.textContent = '';
+    submit.disabled = false;
+  }
+});
+
+/** The demo login, offered only where a demo account actually exists. */
+document.getElementById('fill-demo').addEventListener('click', () => {
+  setMode('signin');
+  document.getElementById('email').value = 'demo@paathshaam.app';
+  document.getElementById('password').value = 'paathshaam-demo';
+  document.getElementById('password').focus();
+});
+
+async function load() {
+  setMode('signin');
+  if (params().has('signed-out')) {
+    document.getElementById('signed-out').hidden = false;
+  }
+
+  /* Already signed in? Then she asked for the sign-in page by accident, or
+     came back to an open tab; send her on. */
+  try {
+    const me = await getJSON('/api/auth/me');
+    if (me.signed_in) { location.href = nextPage(); return; }
+  } catch (err) { /* No server to ask: show the form anyway. */ }
+
+  /* The demo banner only appears on a build that was seeded with the demo
+     account, so a real school's sign-in page never offers a demo login. */
+  try {
+    const settings = await fetch('/api/auth/demo-account').then((r) => r.json());
+    document.getElementById('demo-login-banner').hidden = !settings.exists;
+  } catch (err) {
+    document.getElementById('demo-login-banner').hidden = true;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

@@ -202,6 +202,8 @@ def _evening(db, child_id: int, *, page: int = 32) -> int:
         page=page,
         passage_text=PASSAGE,
         call_at="2026-12-27T19:00",
+        # A run made straight in a test has no screen to press Confirm on.
+        confirmed=True,
     )
     return start_reading(db, run_id=run_id, child_id=child_id)
 

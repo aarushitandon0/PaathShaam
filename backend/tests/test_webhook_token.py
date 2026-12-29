@@ -9,6 +9,7 @@ security story of ``/call-webhook``, which is why they are their own file.
 from __future__ import annotations
 
 import pytest
+from conftest import make_teacher, sign_in_client
 from fastapi.testclient import TestClient
 
 from paathshaam.store import connect
@@ -26,10 +27,28 @@ def db_file(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def client(db_file) -> TestClient:
+def teacher_id(db_file) -> int:
+    """The teacher whose class these consent routes are for."""
+    connection = connect(db_file)
+    try:
+        return make_teacher(connection)
+    finally:
+        connection.close()
+
+
+@pytest.fixture
+def client(db_file, teacher_id) -> TestClient:
+    """The real app with a teacher signed in.
+
+    ``/call-webhook`` itself needs no session - it is Sarvam's route, guarded
+    by its own token - but the consent routes below are the teacher's, and
+    every one of those needs one.
+    """
     from paathshaam.api import app
 
-    return TestClient(app)
+    client = TestClient(app)
+    sign_in_client(client)
+    return client
 
 
 def test_with_no_token_configured_the_endpoint_accepts_nothing(
@@ -115,12 +134,20 @@ def test_the_settings_screen_says_the_token_is_missing(client, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_demo_mode_never_asks_a_parent_for_consent(client, db_file, monkeypatch):
+def test_demo_mode_never_asks_a_parent_for_consent(
+    client, db_file, teacher_id, monkeypatch
+):
     monkeypatch.setenv("PAATHSHAAM_DEMO", "1")
     from paathshaam.store import add_child, add_class, connect as open_db
 
     connection = open_db(db_file)
-    class_id = add_class(connection, name="Class 3B", class_number=3, section="B")
+    class_id = add_class(
+        connection,
+        name="Class 3B",
+        class_number=3,
+        section="B",
+        teacher_id=teacher_id,
+    )
     child_id = add_child(
         connection, class_id=class_id, name="Aarav", parent_phone="+919000000001"
     )
@@ -133,7 +160,7 @@ def test_demo_mode_never_asks_a_parent_for_consent(client, db_file, monkeypatch)
 
 
 def test_no_consent_call_goes_out_when_the_answer_could_not_reach_us(
-    client, db_file, monkeypatch
+    client, db_file, teacher_id, monkeypatch
 ):
     monkeypatch.setenv("PAATHSHAAM_DEMO", "0")
     monkeypatch.setenv("SARVAM_API_KEY", "sk-not-a-real-key")
@@ -149,7 +176,13 @@ def test_no_consent_call_goes_out_when_the_answer_could_not_reach_us(
     from paathshaam.store import add_child, add_class, connect as open_db
 
     connection = open_db(db_file)
-    class_id = add_class(connection, name="Class 3B", class_number=3, section="B")
+    class_id = add_class(
+        connection,
+        name="Class 3B",
+        class_number=3,
+        section="B",
+        teacher_id=teacher_id,
+    )
     child_id = add_child(
         connection, class_id=class_id, name="Aarav", parent_phone="+919000000001"
     )

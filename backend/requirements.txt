@@ -22,6 +22,11 @@ soundfile>=0.12
 # Document AI, which is billed per page and takes at most 20 pages a job.
 pypdf>=5.0
 
+# Hashing the teacher's password. bcrypt is slow on purpose and salts every
+# password separately, which is exactly what a short, person-chosen password
+# needs. Only the hash is ever stored.
+bcrypt>=4.1
+
 # The API key comes from .env.
 python-dotenv>=1.0
 

@@ -2,25 +2,43 @@
 
     uvicorn paathshaam.api:app --reload --port 8000
 
-Four screens and one webhook, in the order a teacher meets them:
+The screens and the webhook, in the order a teacher meets them:
 
 * ``GET  /``                          the landing page (served from /frontend)
-* ``GET  /app``                       her own page, where she says tonight's page
+* ``GET  /login``                     sign in, or sign up
+* ``POST /api/auth/signup``           a new teacher's account
+* ``POST /api/auth/signin``           sign in; sets the session cookie
+* ``POST /api/auth/signout``          sign out; the session row is deleted
+* ``GET  /api/auth/me``               who is signed in, and her profile
+* ``POST /api/teacher/profile``       her name, school, classes, language, time
+* ``GET  /app``                       her own page, where she sets tonight's page
 * ``GET  /demo``                      a shortcut to the demo class's morning list
 * ``POST /api/classes/{id}/register`` she photographs the class register page
-* ``POST /api/plan``                  she says or types "Class 3B, page 32"
-* ``POST /api/children/{id}/consent-call``     one consent call to one parent
-* ``POST /api/classes/{id}/consent-calls``    everyone who has not answered yet
-* ``GET  /api/runs/{id}``             the approval screen: page, time, children
+* ``POST /api/classes/{id}/books``    she uploads the class's textbook PDF, or a
+                                      photograph of one page
+* ``GET  /api/classes/{id}/books``    that class's shelf
+* ``GET  /api/books/{id}/page-view``  the page itself, to show beside the text
+* ``POST /api/understand``            she says or types "Class 3B, page 32"; this
+                                      only **fills in the form** for her to check
+* ``POST /api/reading``               the form: this class, this book, this page
+* ``GET  /api/runs/{id}``             the confirm and approve screens
+* ``POST /api/runs/{id}/confirm``     she has read the page: **the safety step**
 * ``POST /api/runs/{id}/approve``     **the only thing that places a call**
 * ``GET  /api/runs/{id}/report``      the morning list, needs-help first
 * ``GET  /api/runs/{id}/children/{child_id}``  one child's page, word by word
 * ``POST /call-webhook``              Sarvam posts each finished call here
 
-Four rules this module exists to keep:
+The rules this module exists to keep:
 
-* Nothing is called until ``/approve``, and ``/approve`` refuses a run that was
-  already approved.
+* **Every** route under ``/api/`` needs a signed-in teacher, and a teacher only
+  ever sees her own classes and children: each one depends on
+  :func:`current_teacher` and reaches its data through a class checked against
+  her id.  ``test_login_required.py`` walks this module's own route table and
+  fails if a new route is ever added without it.  The two exceptions are the
+  four ``/api/auth/`` routes, which are how one signs in, and ``/call-webhook``,
+  which is Sarvam's and is guarded by its own token instead.
+* Nothing is called until ``/approve``; ``/approve`` refuses a run that was
+  already approved, and refuses a page **no teacher has confirmed**.
 * Every number comes from :func:`paathshaam.store.children_to_call`, so a child
   without consent is not callable through any route here.
 * A consent flag is set only by a parent's own answer on a consent call, and
@@ -30,7 +48,8 @@ Four rules this module exists to keep:
 * A register photo is deleted the moment Document AI has read it, in a
   ``finally`` block, so it goes even when the read fails.
 * ``/call-webhook`` refuses every request that does not carry
-  ``PAATHSHAAM_WEBHOOK_TOKEN``, and refuses everything when it is not set.
+  ``PAATHSHAAM_WEBHOOK_TOKEN``, and refuses everything when it is not set.  It
+  carries no cookie and needs none: it is the one route a teacher never visits.
 
 In demo mode (``PAATHSHAAM_DEMO=1``) ``/approve`` places no call at all and
 fills the report in from saved recordings or a simulated reading.  Every
@@ -40,6 +59,7 @@ response carries ``demo: true`` so the page can say so on its face.
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import sqlite3
 import tempfile
@@ -50,18 +70,43 @@ from typing import Any, Iterator
 from fastapi import (
     BackgroundTasks,
     Body,
+    Cookie,
     Depends,
     FastAPI,
     File,
     Form,
     HTTPException,
     Request,
+    Response,
     UploadFile,
 )
 from fastapi.responses import FileResponse, RedirectResponse
+from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from .auth import (
+    SESSION_COOKIE,
+    AuthError,
+    BadCredentials,
+    WeakPassword,
+    clear_session_cookie,
+    close_session,
+    open_session,
+    require_teacher,
+    set_session_cookie,
+    sign_in,
+    sign_up,
+    teacher_for_token,
+)
+from .bookshelf import (
+    BookshelfError,
+    PassageRefused,
+    check_passage,
+    file_for,
+    forget_cached_pages,
+    save_uploaded_book,
+)
 from .calls import (
     CampaignScheduler,
     InstantScheduler,
@@ -88,6 +133,8 @@ from .consent_call import (
 )
 from .config import REPO_ROOT, MissingAPIKey, ScoringConfig, load_env
 from .demo import DemoScheduler, demo_mode_on
+from .doc_ai import PdfError, slice_one_page
+from .normalize import CALL_LANGUAGE_NAMES
 from .register import RegisterError, check_row, read_register_photo
 from .register_fix import (
     CouldNotUnderstandFix,
@@ -100,31 +147,46 @@ from .register_fix import (
 )
 from .report import child_detail, morning_report
 from .sarvam_client import SarvamCallFailed, build_client
-from .seed import DEMO_CLASS_NUMBER, DEMO_SECTION
+from .seed import DEMO_CLASS_NUMBER, DEMO_EMAIL, DEMO_SECTION
 from .store import (
     ConsentMissing,
+    EmailAlreadyUsed,
+    NotYourClass,
+    PageNotInBook,
+    PassageNotConfirmed,
     StoreError,
+    Teacher,
     add_register_upload,
+    add_run_note,
+    confirm_passage,
     connect,
     call_time_label,
     consent_states,
+    delete_textbook_upload,
     discard_register_upload,
+    find_class,
     find_register_row,
+    find_teacher_by_email,
+    get_child,
+    get_register_upload,
     get_class,
     get_run,
+    get_textbook_upload,
     latest_register_upload,
     list_children,
     list_classes,
     list_runs,
+    list_textbook_uploads,
     register_row_to_dict,
     register_upload_detail,
     reschedule_run,
     save_register_upload,
     stop_child,
     update_register_row,
+    update_teacher_profile,
 )
-from .tonight import PlanningFailed, plan_for_run, plan_tonight
-from .understand import CouldNotUnderstand, transcribe_teacher
+from .tonight import PlanningFailed, plan_for_run, plan_from_form
+from .understand import CouldNotUnderstand, transcribe_teacher, understand_text
 from .voice_agent import (
     MissingCallConfig,
     VoiceAgentConfig,
@@ -159,6 +221,60 @@ def get_db() -> Iterator[sqlite3.Connection]:
         yield connection
     finally:
         connection.close()
+
+
+def current_teacher(
+    session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    db: sqlite3.Connection = Depends(get_db),
+) -> Teacher:
+    """The signed-in teacher, or a 401 before the route's body runs at all.
+
+    This is the single dependency every data route hangs off.  FastAPI caches
+    ``Depends(get_db)`` within one request, so this shares the route's own
+    connection rather than opening a second one.
+    """
+    return require_teacher(db, session)
+
+
+def signed_in_or_none(
+    session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    db: sqlite3.Connection = Depends(get_db),
+) -> Teacher | None:
+    """Who is signed in, if anybody.  For the screens that redirect instead."""
+    return teacher_for_token(db, session)
+
+
+def owned_class(
+    db: sqlite3.Connection, class_id: int, teacher: Teacher) -> Any:
+    """One of her own classes, or a 404.
+
+    A class that is not hers is answered as "there is no such class", never as
+    "that is not yours": the second wording would tell her that somebody else
+    has a Class 3B.
+    """
+    try:
+        return get_class(db, class_id, teacher.id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+def owned_register_upload(
+    db: sqlite3.Connection, upload_id: int, teacher: Teacher
+) -> Any:
+    """One read register page, but only if its class is on her register.
+
+    The register routes are addressed by upload id rather than by class, so
+    this is where they are tied back to a teacher.  As everywhere else, a page
+    that is not hers is answered "there is no such page".
+    """
+    try:
+        upload = get_register_upload(db, upload_id)
+        get_class(db, int(upload["class_id"]), teacher.id)
+    except StoreError as exc:
+        raise HTTPException(
+            status_code=404, detail=f"there is no register page {upload_id}"
+        ) from exc
+    return upload
 
 
 def scoring_config() -> ScoringConfig:
@@ -203,6 +319,313 @@ def public_webhook_url() -> str | None:
 
 
 # ---------------------------------------------------------------------------
+# Signing in.  The four routes that do not themselves need a session, because
+# they are how one is got.
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/auth/signup")
+def signup(
+    response: Response,
+    payload: dict[str, Any] = Body(...),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """Make one teacher's account and sign her straight in.
+
+    The password is hashed before it is stored and is not written anywhere
+    else - not to a log, not into this response, not into the database.
+    """
+    try:
+        teacher = sign_up(
+            db,
+            email=str(payload.get("email") or ""),
+            password=str(payload.get("password") or ""),
+            name=str(payload.get("name") or ""),
+            school_name=str(payload.get("school_name") or ""),
+            classes_taught=str(payload.get("classes_taught") or ""),
+            language_code=str(payload.get("language_code") or "hi-IN"),
+            default_call_time=str(payload.get("default_call_time") or "19:00"),
+        )
+    except WeakPassword as exc:
+        raise HTTPException(
+            status_code=422, detail={"error": str(exc), "code": "weak_password"}
+        ) from exc
+    except EmailAlreadyUsed as exc:
+        raise HTTPException(
+            status_code=409, detail={"error": str(exc), "code": "email_in_use"}
+        ) from exc
+    except AuthError as exc:
+        raise HTTPException(status_code=422, detail={"error": str(exc)}) from exc
+
+    token, expires = open_session(db, teacher)
+    set_session_cookie(response, token, expires)
+    return {"teacher": teacher.to_dict(), "signed_in": True}
+
+
+@app.post("/api/auth/signin")
+def signin(
+    response: Response,
+    payload: dict[str, Any] = Body(...),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """Sign in.  A wrong address and a wrong password give the same answer."""
+    try:
+        teacher = sign_in(
+            db,
+            email=str(payload.get("email") or ""),
+            password=str(payload.get("password") or ""),
+        )
+    except BadCredentials as exc:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": str(exc), "code": "bad_credentials"},
+        ) from exc
+
+    token, expires = open_session(db, teacher)
+    set_session_cookie(response, token, expires)
+    return {"teacher": teacher.to_dict(), "signed_in": True}
+
+
+@app.post("/api/auth/signout")
+def signout(
+    response: Response,
+    session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """Sign out.  The session row goes, so the cookie stops meaning anything."""
+    close_session(db, session)
+    clear_session_cookie(response)
+    return {"signed_in": False}
+
+
+@app.get("/api/auth/me")
+def whoami(
+    teacher: Teacher | None = Depends(signed_in_or_none),
+) -> dict[str, Any]:
+    """Who is signed in.  Answers 200 with ``signed_in: false`` when nobody is.
+
+    This one route does not refuse an anonymous caller, because every screen
+    asks it first in order to find out whether to show itself or send her to
+    the sign-in page.  It returns nothing about anybody who is not signed in.
+    """
+    if teacher is None:
+        return {"signed_in": False, "teacher": None}
+    return {"signed_in": True, "teacher": teacher.to_dict()}
+
+
+@app.get("/api/auth/demo-account")
+def demo_account_exists(db: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+    """Whether this build has the judges' demo account on it.
+
+    The sign-in page asks this so that it offers a "fill in the demo login"
+    button on the hackathon build and **not** on a real school's, where such a
+    button would be nothing but confusing.  It is open to anybody signed out,
+    because the sign-in page is the only thing that asks it and a signed-out
+    visitor is exactly who it is for.  All it returns is one boolean: no
+    address, no password, nothing about any other account, and nothing at all
+    about any class, child or teacher.
+    """
+    return {"exists": find_teacher_by_email(db, DEMO_EMAIL) is not None}
+
+
+# ---------------------------------------------------------------------------
+# Her profile.  Her name and her school are the greeting the call says out
+# loud, so this is not decoration: `update_teacher_profile` writes them onto
+# her classes, which is where `calls.agent_variables_for` reads them from.
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/teacher/profile")
+def read_profile(teacher: Teacher = Depends(current_teacher)) -> dict[str, Any]:
+    """Her profile, as the top of her page shows it."""
+    return {"teacher": teacher.to_dict()}
+
+
+@app.post("/api/teacher/profile")
+def save_profile(
+    payload: dict[str, Any] = Body(...),
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """Save her profile.  Returns it as it now is.
+
+    The call time is checked here rather than at the point a call goes out,
+    because "7 in the evening" typed wrongly is something she can see and fix
+    now, and an unreadable time found at dialling time is an evening lost.
+    """
+    call_time = str(payload.get("default_call_time") or teacher.default_call_time)
+    if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", call_time.strip()):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": f"{call_time!r} is not a time this app can read",
+                "hint": "Say it as a 24-hour time, for example 19:00.",
+            },
+        )
+    language = str(payload.get("language_code") or teacher.language_code).strip()
+    if language and language not in CALL_LANGUAGE_NAMES:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": f"Paathshaam cannot run a call in {language!r}",
+                "hint": (
+                    "A call needs a Bulbul voice, so the languages are: "
+                    + ", ".join(sorted(CALL_LANGUAGE_NAMES))
+                ),
+            },
+        )
+    updated = update_teacher_profile(
+        db,
+        teacher.id,
+        name=str(payload.get("name") or "").strip(),
+        school_name=str(payload.get("school_name") or "").strip(),
+        classes_taught=str(payload.get("classes_taught") or "").strip(),
+        language_code=language or "hi-IN",
+        default_call_time=call_time.strip(),
+    )
+    return {"teacher": updated.to_dict(), "saved": True}
+
+
+# ---------------------------------------------------------------------------
+# The class's bookshelf: the textbook she uploaded.
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/classes/{class_id}/books")
+def class_books(
+    class_id: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """Every textbook on one of her classes' shelves, newest first."""
+    school_class = owned_class(db, class_id, teacher)
+    return {
+        "class": school_class.to_dict(),
+        "books": [book.to_dict() for book in list_textbook_uploads(db, class_id)],
+    }
+
+
+@app.post("/api/classes/{class_id}/books")
+async def upload_book(
+    class_id: int,
+    book: UploadFile = File(...),
+    book_name: str = Form(""),
+    subject: str = Form(""),
+    first_printed_page: int = Form(1),
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """She uploaded the class's textbook: the whole PDF, or one photographed page.
+
+    Nothing is read off it here and no Document AI page is paid for: the file
+    is checked, its length counted, and put on the shelf.  A page is read only
+    when she asks for one, by ``POST /api/reading``.
+
+    ``first_printed_page`` is the number printed on the PDF's *first* page.  A
+    chapter downloaded from ncert.nic.in often starts at printed page 28, and
+    setting this is what makes "page 32" mean the page she and the child see.
+    """
+    school_class = owned_class(db, class_id, teacher)
+    try:
+        saved = save_uploaded_book(
+            db,
+            class_id=class_id,
+            teacher_id=teacher.id,
+            filename=book.filename or "textbook.pdf",
+            source=await book.read(),
+            book_name=book_name,
+            subject=subject,
+            language_code=school_class.language_code,
+            first_printed_page=first_printed_page,
+        )
+    except BookshelfError as exc:
+        raise HTTPException(status_code=422, detail={"error": str(exc)}) from exc
+    except StoreError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return {
+        "book": saved.to_dict(),
+        "class": school_class.to_dict(),
+        "note": (
+            "nothing has been read off it yet. Pick a page to set tonight's "
+            "reading, and check the text before you confirm it."
+        ),
+    }
+
+
+@app.delete("/api/books/{upload_id}")
+def remove_book(
+    upload_id: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """Take a book off the shelf, and delete the file with it.
+
+    An evening already planned from this book keeps its confirmed text - that
+    is what the children were read - and only loses the page image.
+    """
+    try:
+        get_textbook_upload(db, upload_id, teacher.id)
+        path = delete_textbook_upload(db, upload_id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    Path(path).unlink(missing_ok=True)
+    forget_cached_pages(upload_id)
+    return {"removed": upload_id}
+
+
+@app.get("/api/books/{upload_id}/page-view")
+def book_page_view(
+    upload_id: int,
+    page: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> FileResponse:
+    """The page itself, so the confirm screen can put it beside the text.
+
+    A photographed page comes back as the photograph.  A page of a PDF comes
+    back as that **one page** cut out of it, never the whole book: what she is
+    checking is one page, and a browser renders a one-page PDF on its own.
+    """
+    try:
+        upload = get_textbook_upload(db, upload_id, teacher.id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    try:
+        path = file_for(upload)
+        if upload.is_page_photo:
+            return FileResponse(
+                path, media_type=upload.media_type, filename=upload.filename
+            )
+        pdf_page = upload.pdf_page_for(page)
+    except PageNotInBook as exc:
+        raise HTTPException(
+            status_code=404, detail={"error": str(exc), "code": "page_not_in_book"}
+        ) from exc
+    except BookshelfError as exc:
+        raise HTTPException(status_code=410, detail={"error": str(exc)}) from exc
+
+    # Cut into a temporary file that is deleted after the response is sent.
+    # This is a printed textbook page, so there is nothing private in it; it is
+    # cleaned up because leaving one file per page view behind is untidy.
+    handle, temp_name = tempfile.mkstemp(prefix="paathshaam_page_", suffix=".pdf")
+    os.close(handle)
+    temp_path = Path(temp_name)
+    try:
+        slice_one_page(path, pdf_page, temp_path)
+    except PdfError as exc:
+        temp_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=404, detail={"error": str(exc)}) from exc
+    return FileResponse(
+        temp_path,
+        media_type="application/pdf",
+        filename=f"page-{page}.pdf",
+        background=BackgroundTask(temp_path.unlink, missing_ok=True),
+    )
+
+
+# ---------------------------------------------------------------------------
 # Health and settings.
 # ---------------------------------------------------------------------------
 
@@ -228,7 +651,7 @@ def health() -> dict[str, Any]:
 
 
 @app.get("/api/settings")
-def settings() -> dict[str, Any]:
+def settings(teacher: Teacher = Depends(current_teacher)) -> dict[str, Any]:
     """What the page needs to know before it shows anything.
 
     The page uses ``demo_mode`` to label itself, and ``can_place_calls`` to
@@ -277,7 +700,10 @@ def settings() -> dict[str, Any]:
         ),
         "blockers": blockers,
         "wcpm_target": config.wcpm_target,
-        "default_call_time": config.default_call_time,
+        # Her own usual time, which is what the form fills in, falling back to
+        # the server's default for a teacher who has not set one.
+        "default_call_time": teacher.default_call_time or config.default_call_time,
+        "teacher": teacher.to_dict(),
     }
 
 
@@ -287,10 +713,18 @@ def settings() -> dict[str, Any]:
 
 
 @app.get("/api/classes")
-def classes(db: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
-    """Every class on the register, with how many children may be called."""
+def classes(
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """**Her** classes, with how many children of each may be called.
+
+    Only hers: :func:`paathshaam.store.list_classes` is given her id, so
+    another teacher's Class 3B is not in this list and cannot be reached from
+    it.
+    """
     out = []
-    for school_class in list_classes(db):
+    for school_class in list_classes(db, teacher.id):
         children = list_children(db, school_class.id)
         out.append(
             {
@@ -304,13 +738,12 @@ def classes(db: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
 
 @app.get("/api/classes/{class_id}/children")
 def children(
-    class_id: int, db: sqlite3.Connection = Depends(get_db)
+    class_id: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
 ) -> dict[str, Any]:
-    """One class's children, with the consent flag that decides who is called."""
-    try:
-        school_class = get_class(db, class_id)
-    except StoreError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    """One of her classes' children, with the consent flag that decides who is called."""
+    school_class = owned_class(db, class_id, teacher)
     kids = list_children(db, class_id)
     states = consent_states(db, class_id)
     return {
@@ -325,13 +758,30 @@ def children(
     }
 
 
+def owned_child(db: sqlite3.Connection, child_id: int, teacher: Teacher) -> Any:
+    """One child, but only one of hers."""
+    try:
+        child = get_child(db, child_id)
+        get_class(db, child.class_id, teacher.id)
+    except StoreError as exc:
+        raise HTTPException(
+            status_code=404, detail=f"there is no child {child_id} in your classes"
+        ) from exc
+    return child
+
+
 @app.post("/api/children/{child_id}/stop")
-def stop(child_id: int, db: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def stop(
+    child_id: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
     """Someone said "stop". This child is never called again.
 
     There is no route that undoes this: putting a family back on the list is a
     new consent call, not a button.
     """
+    owned_child(db, child_id, teacher)
     try:
         stop_child(db, child_id)
     except StoreError as exc:
@@ -406,6 +856,7 @@ def consent_webhook_url() -> str:
 @app.post("/api/children/{child_id}/consent-call")
 def ask_one_for_consent(
     child_id: int,
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
@@ -414,6 +865,7 @@ def ask_one_for_consent(
     Nothing is recorded here: the flag is set only when the parent's own answer
     comes back to ``/call-webhook``.
     """
+    owned_child(db, child_id, teacher)
     call_config = consent_call_config()
     webhook_url = consent_webhook_url()
     try:
@@ -443,6 +895,7 @@ def ask_one_for_consent(
 @app.post("/api/classes/{class_id}/consent-calls")
 def ask_class_for_consent(
     class_id: int,
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
@@ -451,10 +904,7 @@ def ask_class_for_consent(
     A family who already said yes is not asked again, and a family who said stop
     is never asked again at all.
     """
-    try:
-        get_class(db, class_id)
-    except StoreError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    owned_class(db, class_id, teacher)
 
     call_config = consent_call_config()
     webhook_url = consent_webhook_url()
@@ -493,6 +943,7 @@ def _register_row_or_404(
 async def upload_register(
     class_id: int,
     photo: UploadFile = File(...),
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
@@ -503,10 +954,7 @@ async def upload_register(
     ``POST /api/register/{id}/save`` is the only route that writes to the
     ``children`` table, and every row it writes starts with no consent.
     """
-    try:
-        school_class = get_class(db, class_id)
-    except StoreError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    school_class = owned_class(db, class_id, teacher)
 
     try:
         client = build_client(timeout_seconds=config.doc_ai_timeout_seconds)
@@ -558,13 +1006,12 @@ async def upload_register(
 
 @app.get("/api/classes/{class_id}/register")
 def current_register(
-    class_id: int, db: sqlite3.Connection = Depends(get_db)
+    class_id: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
 ) -> dict[str, Any]:
     """The register page she is part way through checking, if there is one."""
-    try:
-        get_class(db, class_id)
-    except StoreError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    owned_class(db, class_id, teacher)
     upload = latest_register_upload(db, class_id)
     if upload is None:
         return {"upload_id": None, "rows": [], "counts": {"rows": 0}}
@@ -573,9 +1020,12 @@ def current_register(
 
 @app.get("/api/register/{upload_id}")
 def register_detail(
-    upload_id: int, db: sqlite3.Connection = Depends(get_db)
+    upload_id: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
 ) -> dict[str, Any]:
     """One read register page and its rows, marked as they were checked."""
+    owned_register_upload(db, upload_id, teacher)
     try:
         return register_upload_detail(db, upload_id)
     except StoreError as exc:
@@ -587,6 +1037,7 @@ def fix_register_row_typed(
     upload_id: int,
     row_index: int,
     payload: dict[str, Any] = Body(...),
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
@@ -598,6 +1049,7 @@ def fix_register_row_typed(
     """
     from .register import RegisterRow
 
+    owned_register_upload(db, upload_id, teacher)
     stored = _register_row_or_404(db, upload_id, row_index)
     row = RegisterRow(
         row_index=stored["row_index"],
@@ -665,6 +1117,7 @@ async def fix_register_row_spoken(
     upload_id: int,
     audio: UploadFile = File(...),
     language: str = Form("unknown"),
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
@@ -675,6 +1128,7 @@ async def fix_register_row_spoken(
     it, and a token; the change is written only when she posts that token to
     ``/confirm``.  Her audio is deleted as soon as it is transcribed.
     """
+    owned_register_upload(db, upload_id, teacher)
     try:
         client = build_client()
     except (MissingAPIKey, SarvamCallFailed) as exc:
@@ -707,6 +1161,7 @@ async def fix_register_row_spoken(
 def fix_register_row_said(
     upload_id: int,
     payload: dict[str, Any] = Body(...),
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
@@ -715,6 +1170,7 @@ def fix_register_row_said(
     This is how the spoken correction is tried without a microphone, and it is
     the route the tests drive.
     """
+    owned_register_upload(db, upload_id, teacher)
     sentence = str(payload.get("sentence") or "").strip()
     if not sentence:
         raise HTTPException(status_code=422, detail="say or type a correction first")
@@ -739,6 +1195,7 @@ def fix_register_row_said(
 def confirm_register_fix(
     upload_id: int,
     payload: dict[str, Any] = Body(...),
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
@@ -747,6 +1204,7 @@ def confirm_register_fix(
     The token is spent on use, so a double press cannot apply the same
     correction twice.
     """
+    owned_register_upload(db, upload_id, teacher)
     try:
         fix = take_fix(str(payload.get("token") or ""))
     except StoreError as exc:
@@ -765,6 +1223,7 @@ def confirm_register_fix(
 def save_register(
     upload_id: int,
     payload: dict[str, Any] = Body(default={}),
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
 ) -> dict[str, Any]:
     """She checked the rows. Save them as children, **with no consent**.
@@ -774,6 +1233,7 @@ def save_register(
     true}`` saves the good rows and leaves the rest in the draft for her to come
     back to.
     """
+    owned_register_upload(db, upload_id, teacher)
     try:
         result = save_register_upload(
             db, upload_id, skip_unfixed=bool(payload.get("skip_unfixed"))
@@ -786,9 +1246,12 @@ def save_register(
 
 @app.delete("/api/register/{upload_id}")
 def discard_register(
-    upload_id: int, db: sqlite3.Connection = Depends(get_db)
+    upload_id: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
 ) -> dict[str, Any]:
     """Throw the reading away: a bad photo, or the wrong page."""
+    owned_register_upload(db, upload_id, teacher)
     try:
         discard_register_upload(db, upload_id)
     except StoreError as exc:
@@ -802,11 +1265,19 @@ def discard_register(
 # ---------------------------------------------------------------------------
 
 
-def _plan(
-    db: sqlite3.Connection, sentence: str, config: ScoringConfig
+def _understand(
+    db: sqlite3.Connection,
+    sentence: str,
+    config: ScoringConfig,
+    teacher: Teacher,
 ) -> dict[str, Any]:
-    """Shared by the typed and the spoken route."""
-    demo = demo_mode_on()
+    """Turn her sentence into the fields of the form, and nothing more.
+
+    This reads **no page** and spends no Document AI credit.  It is deliberately
+    only a form-filler: she says "Class 3B, page 32", the form comes back filled
+    in with the class, the book and the page, and she checks it and presses the
+    button herself.  Nothing is saved and nothing is called.
+    """
     try:
         client = build_client()
     except (MissingAPIKey, SarvamCallFailed) as exc:
@@ -817,45 +1288,97 @@ def _plan(
                 "hint": "Put your Sarvam key in .env as SARVAM_API_KEY.",
             },
         ) from exc
+
     try:
-        plan = plan_tonight(db, sentence=sentence, config=config, client=client, demo=demo)
-    except PlanningFailed as exc:
+        request = understand_text(sentence, config, client=client)
+    except CouldNotUnderstand as exc:
         raise HTTPException(
             status_code=422,
             detail={
                 "error": str(exc),
-                "heard": exc.transcript or sentence,
-                "hint": exc.hint,
+                "heard": getattr(exc, "transcript", sentence),
+                "hint": 'Try saying the class and the page: "Class 3B, page 32".',
             },
         ) from exc
-    return plan.to_dict()
+    except SarvamCallFailed as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "error": f"Sarvam 105B could not read that sentence: {exc}",
+                "heard": sentence,
+            },
+        ) from exc
+
+    # Which of her own classes she meant, if it is one of them.  Not found is
+    # not an error here: the form simply comes back with the class unfilled.
+    school_class = find_class(
+        db,
+        class_number=request.class_number,
+        section=request.section,
+        teacher_id=teacher.id,
+    )
+    books = (
+        [b.to_dict() for b in list_textbook_uploads(db, school_class.id)]
+        if school_class
+        else []
+    )
+    # The book whose subject she named, when exactly one of them matches.
+    suggested = [
+        b
+        for b in books
+        if request.subject
+        and b["subject"].strip().lower() == request.subject.strip().lower()
+    ]
+    return {
+        "heard": request.transcript or sentence,
+        "form": {
+            "class_id": school_class.id if school_class else None,
+            "class_label": school_class.label if school_class else "",
+            "page": request.page,
+            "subject": request.subject or "",
+            "call_at": request.call_at.isoformat(timespec="minutes"),
+            "upload_id": (
+                suggested[0]["id"]
+                if len(suggested) == 1
+                else (books[0]["id"] if len(books) == 1 else None)
+            ),
+        },
+        "books": books,
+        "notes": request.notes,
+        "note": (
+            "nothing has been read or saved yet. Check the form and press the "
+            "button to read that page."
+        ),
+    }
 
 
-@app.post("/api/plan")
-def plan_typed(
+@app.post("/api/understand")
+def understand_typed(
     payload: dict[str, Any] = Body(...),
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
-    """She typed the sentence. Returns a **draft** run; nothing is called."""
+    """She typed the sentence.  Fills in the form; reads no page."""
     sentence = str(payload.get("sentence") or "").strip()
     if not sentence:
         raise HTTPException(status_code=422, detail="say or type a sentence first")
-    return _plan(db, sentence, config)
+    return _understand(db, sentence, config, teacher)
 
 
-@app.post("/api/plan/voice")
-async def plan_spoken(
+@app.post("/api/understand/voice")
+async def understand_spoken(
     audio: UploadFile = File(...),
     language: str = Form("unknown"),
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
-    """She pressed the microphone and said it.
+    """She pressed the microphone and said it.  Fills in the same form.
 
-    Saaras writes the sentence down, then the typed route's own path runs.  The
-    uploaded audio is the teacher's own voice, not a child's, and it is deleted
-    as soon as it has been transcribed.
+    Saaras writes the sentence down and then the typed route's own path runs.
+    The uploaded audio is the teacher's own voice, never a child's, and it is
+    deleted as soon as it has been transcribed.
     """
     try:
         client = build_client()
@@ -876,26 +1399,239 @@ async def plan_spoken(
     finally:
         temp_path.unlink(missing_ok=True)
 
-    return _plan(db, sentence, config)
+    return _understand(db, sentence, config, teacher)
+
+
+@app.post("/api/reading")
+def set_tonights_reading(
+    payload: dict[str, Any] = Body(...),
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+    config: ScoringConfig = Depends(scoring_config),
+) -> dict[str, Any]:
+    """The form: this class, this book, this page.  Reads the page and stops.
+
+    Document AI reads that one page and the result is saved as an
+    **unconfirmed** draft.  She is sent to the confirm screen next, where the
+    page itself is shown beside the text; until she has pressed Confirm there,
+    ``/approve`` will not schedule a thing.
+    """
+    try:
+        class_id = int(payload.get("class_id") or 0)
+        upload_id = int(payload.get("upload_id") or 0)
+        page = int(payload.get("page") or 0)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "the class, the book and the page must be numbers"},
+        ) from exc
+    if not class_id or not upload_id:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "pick the class and the book first",
+                "hint": "Upload the class's textbook if there is none on its shelf.",
+            },
+        )
+
+    call_at = str(payload.get("call_at") or "").strip()
+    if not call_at:
+        call_at = _tonight_at(teacher.default_call_time)
+    try:
+        datetime.fromisoformat(call_at)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": f"{call_at!r} is not a time this app can read",
+                "hint": "Pick the time on the form, or leave it as it is.",
+            },
+        ) from exc
+
+    try:
+        client = build_client(timeout_seconds=config.doc_ai_timeout_seconds)
+    except (MissingAPIKey, SarvamCallFailed) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": str(exc),
+                "hint": "Put your Sarvam key in .env as SARVAM_API_KEY.",
+            },
+        ) from exc
+
+    try:
+        plan = plan_from_form(
+            db,
+            teacher_id=teacher.id,
+            class_id=class_id,
+            upload_id=upload_id,
+            page=page,
+            call_at=call_at,
+            config=config,
+            client=client,
+            subject=str(payload.get("subject") or ""),
+            transcript=str(payload.get("heard") or ""),
+            demo=demo_mode_on(),
+            refresh=bool(payload.get("refresh")),
+        )
+    except NotYourClass as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PlanningFailed as exc:
+        # Everything the teacher asked to be blocked on arrives here: a page
+        # that is not in the book, a page that came back empty or far too
+        # short, and a page in the wrong language for the class.  Nothing has
+        # been saved, so her history does not fill up with evenings that
+        # cannot happen.
+        raise HTTPException(
+            status_code=422, detail={"error": str(exc), "hint": exc.hint}
+        ) from exc
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    out = plan.to_dict()
+    out["next"] = "confirm"
+    return out
+
+
+def _tonight_at(call_time: str) -> str:
+    """Her usual call time, on today's date, as an ISO string."""
+    hour, minute = (int(part) for part in call_time.split(":", 1))
+    return (
+        datetime.now()
+        .replace(hour=hour, minute=minute, second=0, microsecond=0)
+        .isoformat(timespec="minutes")
+    )
+
+
+# ---------------------------------------------------------------------------
+# Confirm: the step between reading a page and calling a class.
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/runs/{run_id}/confirm")
+def confirm(
+    run_id: int,
+    payload: dict[str, Any] = Body(...),
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """She has read the page beside the text, fixed any word, and pressed Confirm.
+
+    The text she sends is what is saved, and from here on it is what the call
+    reads out, what the child is scored against and what her morning list
+    shows.  What Document AI first read stays in ``extracted_text``, so the two
+    can always be compared.
+
+    The same three checks that blocked the page when it was read run again on
+    the text she edited, because an edit can empty a page as easily as a bad
+    scan can.  Who confirmed it, and when, are stored.
+    """
+    try:
+        run = get_run(db, run_id, teacher.id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    text = str(payload.get("passage_text") or "").strip()
+    if not text:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "there is no text to confirm",
+                "hint": "Type the words on the page, or read the page again.",
+            },
+        )
+
+    school_class = get_class(db, run.class_id, teacher.id)
+    try:
+        notes = check_passage(
+            text,
+            language_code=run.language_code or school_class.language_code,
+            printed_page=run.page,
+            book_name=f'"{run.book_name}"' if run.book_name else "the book",
+            subject=run.subject,
+        )
+    except PassageRefused as exc:
+        raise HTTPException(status_code=422, detail=exc.to_dict()) from exc
+
+    try:
+        confirmed = confirm_passage(
+            db, run_id, passage_text=text, teacher_id=teacher.id
+        )
+    except StoreError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    changed = text != (run.extracted_text or "").strip()
+    if changed:
+        add_run_note(
+            db,
+            run_id,
+            f"{teacher.display_name} corrected the text Document AI read "
+            f"before confirming it",
+        )
+    return {
+        "run": confirmed.to_dict(),
+        "confirmed": True,
+        "confirmed_by": teacher.display_name,
+        "edited": changed,
+        "word_count": len(confirmed.passage_text.split()),
+        "notes": notes,
+    }
+
+
+@app.get("/api/runs/{run_id}/page-view")
+def run_page_view(
+    run_id: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> Any:
+    """The page image for one evening's run, for the confirm screen.
+
+    Hands straight off to the book's own page view, so the confirm screen does
+    not have to know whether the page came off a PDF or a photograph.
+    """
+    try:
+        run = get_run(db, run_id, teacher.id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not run.upload_id:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": "this page did not come from an uploaded book",
+                "code": "no_page_image",
+                "hint": (
+                    "It was read off a textbook in textbooks.json, which has no "
+                    "page image to show. Check the text itself."
+                ),
+            },
+        )
+    return book_page_view(run.upload_id, run.page, teacher, db)
 
 
 @app.get("/api/runs")
-def runs(db: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
-    """The last few evenings, newest first, for the page's own history list."""
-    labels: dict[int, str] = {c.id: c.label for c in list_classes(db)}
+def runs(
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """**Her** last few evenings, newest first, for her page's history list."""
+    labels: dict[int, str] = {c.id: c.label for c in list_classes(db, teacher.id)}
     return {
         "runs": [
             {**run.to_dict(), "class_label": labels.get(run.class_id, "")}
-            for run in list_runs(db)
+            for run in list_runs(db, teacher_id=teacher.id)
         ]
     }
 
 
 @app.get("/api/runs/{run_id}")
-def run_detail(run_id: int, db: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
-    """The approval screen: the page, the time, and exactly who will be called."""
+def run_detail(
+    run_id: int,
+    teacher: Teacher = Depends(current_teacher),
+    db: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """The confirm and approve screens: the page, the time, and who will be called."""
     try:
-        return plan_for_run(db, run_id)
+        return plan_for_run(db, run_id, teacher.id)
     except StoreError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -1001,6 +1737,7 @@ def late_approval_choice(run: Any, *, now: datetime | None = None) -> dict[str, 
 def approve(
     run_id: int,
     payload: dict[str, Any] = Body(default={}),
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
@@ -1014,6 +1751,30 @@ def approve(
     approving a 7 pm run at 7:05 comes back as a **409 with a choice** until one
     of those is sent.
     """
+    # Hers, and confirmed.  Both are checked again deeper down - get_run with
+    # her id, and approve_run on the confirmation - but a teacher who has not
+    # confirmed the page is owed the answer before any scheduler is built.
+    try:
+        this_run = get_run(db, run_id, teacher.id)
+    except StoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not this_run.confirmed:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": (
+                    f"page {this_run.page} has not been confirmed yet, so "
+                    f"nothing has been scheduled."
+                ),
+                "code": "not_confirmed",
+                "hint": (
+                    "Open the page, check the text against the page image, fix "
+                    "any word that was read wrongly, and press Confirm."
+                ),
+                "run_id": run_id,
+            },
+        )
+
     prefer_instant = str(payload.get("mode") or "").lower() == "instant"
     scheduler, steps = build_scheduler(config, prefer_instant=prefer_instant)
     if scheduler is None:
@@ -1060,6 +1821,11 @@ def approve(
         raise HTTPException(
             status_code=409, detail=late_approval_choice(get_run(db, run_id))
         ) from exc
+    except PassageNotConfirmed as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"error": str(exc), "code": "not_confirmed", "run_id": run_id},
+        ) from exc
     except StoreError as exc:
         # Already approved, or no such run. Not an error the teacher caused.
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -1089,11 +1855,13 @@ def approve(
 @app.get("/api/runs/{run_id}/report")
 def report(
     run_id: int,
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
-    """One row per child, the ones who need help first."""
+    """One row per child, the ones who need help first.  Her classes only."""
     try:
+        get_run(db, run_id, teacher.id)
         return morning_report(db, run_id, config)
     except StoreError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -1103,11 +1871,13 @@ def report(
 def one_child(
     run_id: int,
     child_id: int,
+    teacher: Teacher = Depends(current_teacher),
     db: sqlite3.Connection = Depends(get_db),
     config: ScoringConfig = Depends(scoring_config),
 ) -> dict[str, Any]:
     """Tonight's page for one child, every word marked as the engine marked it."""
     try:
+        get_run(db, run_id, teacher.id)
         return child_detail(db, run_id, child_id, config)
     except StoreError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -1232,20 +2002,78 @@ def _demo_class_id(db: sqlite3.Connection) -> int | None:
 # The teacher's page itself.
 # ---------------------------------------------------------------------------
 
+#: The screens that show a teacher's own data.  Each one is served by a route
+#: of its own, **before** the static mount, so that a browser asking for it
+#: without a session is sent to the sign-in page rather than handed the markup.
+#: The markup holds no data - every screen fetches its own - but a teacher who
+#: is not signed in should see a sign-in page, not an empty table of somebody's
+#: class.
+TEACHER_PAGES = (
+    "app.html",
+    "class.html",
+    "confirm.html",
+    "approve.html",
+    "report.html",
+)
+
+#: The pages anybody may see: what the app is, and how to sign in.
+OPEN_PAGES = ("landing.html", "login.html")
+
+
 if FRONTEND_DIR.exists():
+
+    def _page(name: str) -> FileResponse:
+        return FileResponse(FRONTEND_DIR / name)
+
+    def _to_login(wanted: str) -> RedirectResponse:
+        """Send her to sign in, remembering the page she was after."""
+        return RedirectResponse(f"/login?next={wanted}", status_code=302)
 
     @app.get("/", include_in_schema=False)
     def landing() -> FileResponse:
         """The landing page: what Paathshaam is, for somebody who just arrived."""
-        return FileResponse(FRONTEND_DIR / "landing.html")
+        return _page("landing.html")
+
+    @app.get("/login", include_in_schema=False)
+    def login_page() -> FileResponse:
+        """Sign in, or make an account.  The one teacher page with no session."""
+        return _page("login.html")
 
     @app.get("/app", include_in_schema=False)
-    def home() -> FileResponse:
-        """The teacher's own page, where she says tonight's page."""
-        return FileResponse(FRONTEND_DIR / "app.html")
+    def home(
+        teacher: Teacher | None = Depends(signed_in_or_none),
+    ) -> Any:
+        """The teacher's own page, where she sets tonight's page."""
+        if teacher is None:
+            return _to_login("/app")
+        return _page("app.html")
+
+    def _guard_page(name: str) -> None:
+        """Serve one teacher screen, behind the sign-in, at its own path.
+
+        Built in a loop rather than written out five times, so a screen added
+        to :data:`TEACHER_PAGES` is guarded by the act of listing it there.
+        """
+
+        async def screen(
+            teacher: Teacher | None = Depends(signed_in_or_none),
+        ) -> Any:
+            if teacher is None:
+                return _to_login(f"/{name}")
+            return _page(name)
+
+        screen.__name__ = f"screen_{name.replace('.', '_')}"
+        screen.__doc__ = f"The {name} screen, for the signed-in teacher."
+        app.get(f"/{name}", include_in_schema=False)(screen)
+
+    for _name in TEACHER_PAGES:
+        _guard_page(_name)
 
     @app.get("/demo", include_in_schema=False)
-    def demo_report(db: sqlite3.Connection = Depends(get_db)) -> RedirectResponse:
+    def demo_report(
+        teacher: Teacher | None = Depends(signed_in_or_none),
+        db: sqlite3.Connection = Depends(get_db),
+    ) -> RedirectResponse:
         """The landing page's "See the demo class" button.
 
         The demo class's newest evening, so the button can stay a plain link
@@ -1253,12 +2081,16 @@ if FRONTEND_DIR.exists():
         planned there is no morning list to show yet, so she lands on her own
         page instead, which is where one is made.
         """
+        if teacher is None:
+            return _to_login("/demo")
         class_id = _demo_class_id(db)
-        for run in list_runs(db):
+        for run in list_runs(db, teacher_id=teacher.id):
             if class_id is None or run.class_id == class_id:
                 return RedirectResponse(f"/report.html?run={run.id}", status_code=302)
         return RedirectResponse("/app?demo=no-run", status_code=302)
 
+    # Everything else - the stylesheet, app.js, the fonts - is static and holds
+    # no data.  The mount is last, so every route above wins over it.
     app.mount(
         "/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend"
     )

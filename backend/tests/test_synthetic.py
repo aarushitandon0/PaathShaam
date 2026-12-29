@@ -330,6 +330,8 @@ def test_the_demo_puts_the_saved_score_on_one_row_and_labels_it(
             passage_text=PASSAGE,
             call_at="2026-12-28T19:00",
             demo=True,
+            # A run made straight in a test has no screen to press Confirm on.
+            confirmed=True,
         )
         config = ScoringConfig()
         result = schedule_tonight(

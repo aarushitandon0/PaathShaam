@@ -16,6 +16,9 @@ venv/
 textbooks/*.pdf
 textbooks/*.zip
 textbooks/.cache/
+# The textbooks a teacher uploads from her own screen, and the pages read off
+# them. Same reason: an NCERT or state-board PDF is not ours to redistribute.
+textbooks/uploads/
 
 # The class list and the readings. It holds children's names, parents' numbers
 # and what each parent said on their consent call, so it is never committed -

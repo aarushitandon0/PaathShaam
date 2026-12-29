@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from conftest import make_teacher, sign_in_client
 from fastapi.testclient import TestClient
 
 from paathshaam.calls import handle_outcome
@@ -51,7 +52,13 @@ def db(db_file):
 
 
 @pytest.fixture
-def class_id(db) -> int:
+def teacher_id(db) -> int:
+    """The teacher every HTTP test here signs in as."""
+    return make_teacher(db)
+
+
+@pytest.fixture
+def class_id(db, teacher_id) -> int:
     class_id = add_class(
         db,
         name="Class 3B",
@@ -60,6 +67,7 @@ def class_id(db) -> int:
         teacher_name="Sunita madam",
         school_name="Zilla Parishad School",
         language_code="hi-IN",
+        teacher_id=teacher_id,
     )
     for index, (name, consent) in enumerate(
         [("Aarav", True), ("Diya", True), ("Meera", True), ("Kabir", False)], start=1
@@ -179,6 +187,8 @@ def _run_with_one_waiting_child(db, class_id) -> tuple[int, int]:
         page=32,
         passage_text="हमारे गाँव में एक छोटा बाग है",
         call_at="2026-12-26T19:00",
+        # A run made straight in a test has no screen to press Confirm on.
+        confirmed=True,
     )
     child_id = db.execute(
         "SELECT id FROM children WHERE name = 'Aarav'"
@@ -246,14 +256,23 @@ def test_a_webhook_for_a_call_we_never_placed_is_ignored(db, class_id, config):
 
 
 @pytest.fixture
-def client(db_file, monkeypatch) -> TestClient:
+def client(db_file, class_id, monkeypatch) -> TestClient:
+    """The real app, with a teacher already signed in.
+
+    Every route under ``/api/`` needs a session, so a client without one would
+    only ever be able to test the 401.  That one is tested on purpose in
+    ``test_login_required.py``; here the teacher is signed in, and the class
+    fixture has already put Class 3B on her register.
+    """
     monkeypatch.setenv("PAATHSHAAM_DEMO", "1")
     # /call-webhook refuses every request when no token is configured, so the
     # tests that post to it configure one, exactly as a real tunnel must.
     monkeypatch.setenv("PAATHSHAAM_WEBHOOK_TOKEN", "test-token")
     from paathshaam.api import app
 
-    return TestClient(app)
+    client = TestClient(app)
+    sign_in_client(client)
+    return client
 
 
 def test_the_api_says_it_is_in_demo_mode(client):
@@ -370,6 +389,8 @@ def test_the_demo_button_goes_to_the_demo_classs_morning_list(client, db, class_
         page=32,
         passage_text="हमारे गाँव में एक छोटा बाग है",
         call_at="2026-12-26T19:00",
+        # A run made straight in a test has no screen to press Confirm on.
+        confirmed=True,
     )
 
     landed = client.get("/demo", follow_redirects=False)

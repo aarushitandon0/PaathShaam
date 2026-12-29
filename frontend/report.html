@@ -16,6 +16,13 @@
 </header>
 
 <main>
+  <div class="whoami" id="whoami" hidden>
+    <span class="name" id="whoami-name"></span>
+    <span class="where" id="whoami-school"></span>
+    <span class="grow"></span>
+    <button type="button" id="signout">Sign out</button>
+  </div>
+
   <div class="banner demo" id="demo-banner" hidden>
     <span aria-hidden="true">●</span>
     <div>
@@ -362,7 +369,11 @@ function childDetail(child) {
   return fragment;
 }
 
+document.getElementById('signout').addEventListener('click', signOut);
+
 async function load() {
+  if (!await showWhoAmI()) { return; }
+
   if (!runId) {
     showError('No list to show', 'Start from the first screen.');
     return;

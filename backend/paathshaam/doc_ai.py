@@ -20,6 +20,12 @@ What the docs say, and what this module therefore does:
   ``reading_order`` and bounding boxes.  That is what Paathshaam asks for,
   rather than the Markdown ZIP, because the layout tags are exactly what tells a
   page number and a picture caption apart from the reading text.
+* The formats table lists **PDF, JPEG, PNG and TIFF** (plus ``.docx`` and ZIP),
+  at up to 10 files and 20 pages a request and 100 MiB a file.  So a teacher's
+  photograph of one textbook page can be posted exactly as it came off her
+  phone, which is what :func:`parse_one_file` does; ``auto_orient`` defaults to
+  true, so a page held sideways is turned upright before it is read.  Verified
+  against https://docs.sarvam.ai/doc-ai/parse/overview (read 29 Dec 2026).
 * The field is ``language``, not ``language_code``; Markdown is ``md``, not
   ``markdown``; ``model`` must be ``sarvam-vision-v1`` or left out.
 * Document AI answers a bad key with **401**, not the 403 the speech APIs use.
@@ -200,6 +206,43 @@ def parse_pdf_page(
         pdf_path, pdf_page, work / f"{Path(pdf_path).stem}-p{pdf_page:04d}.pdf"
     )
 
+    return parse_one_file(
+        page_pdf,
+        language_code,
+        config,
+        client=client,
+        media_type="application/pdf",
+        digital_text=digital_text,
+        sleep=sleep,
+        what=f"PDF page {pdf_page}",
+    )
+
+
+def parse_one_file(
+    path: Path | str,
+    language_code: str,
+    config: ScoringConfig,
+    *,
+    client: Any | None = None,
+    media_type: str = "application/pdf",
+    digital_text: bool = False,
+    sleep: Any = time.sleep,
+    what: str = "the page",
+) -> list[Block]:
+    """Have Document AI read one file that is already exactly one page.
+
+    The file is posted as it is, so this is the route a **photograph** of a
+    textbook page takes - the formats table accepts JPEG, PNG and TIFF beside
+    PDF - as well as the single-page PDF :func:`parse_pdf_page` cuts.  Nothing
+    here slices or converts: whatever is handed in is one page, and one page is
+    what is billed.
+
+    ``what`` only appears in the error message, so the owner is told which page
+    came back empty.
+    """
+    client = client or build_client(timeout_seconds=config.doc_ai_timeout_seconds)
+    page = Path(path)
+
     kwargs: dict[str, Any] = {
         "language": language_code,
         # Blocks with layout tags, not a Markdown ZIP: the tags are what tell a
@@ -215,9 +258,9 @@ def parse_pdf_page(
         kwargs["digital_text"] = True
 
     try:
-        with open(page_pdf, "rb") as handle:
+        with open(page, "rb") as handle:
             job = client.doc_ai.parse(
-                file=[(page_pdf.name, handle, "application/pdf")], **kwargs
+                file=[(page.name, handle, media_type)], **kwargs
             )
     except Exception as exc:  # noqa: BLE001 - every SDK error is reported the same way
         raise SarvamCallFailed(
@@ -247,8 +290,8 @@ def parse_pdf_page(
     blocks = blocks_from_results(results)
     if not blocks:
         raise SarvamCallFailed(
-            f"Document AI read PDF page {pdf_page} but found no text on it. "
-            f"Check that it is the right page, and that the PDF is not a blank "
+            f"Document AI read {what} but found no text on it. "
+            f"Check that it is the right page, and that it is not a blank "
             f"or picture-only page."
         )
     return blocks

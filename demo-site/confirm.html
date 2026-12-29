@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paathshaam — check the page</title>
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="demo-site.css">
+</head>
+<body>
+<aside class="demo-site-banner"><p><strong>This is a demo with a made-up class.</strong> It isn't connected to phones or to Sarvam, so no calls are placed and nothing is recorded. The real app runs from the <a href="https://github.com/aarushitandon0/paathshaam">GitHub repo</a>.</p></aside>
+
+<header class="site">
+  <h1><a href="app.html">पाठशाम</a></h1>
+  <p>Check what was read off the page. Nothing is called until you confirm it.</p>
+  <nav><a href="app.html">Your page</a></nav>
+</header>
+
+<main>
+  <div class="whoami" id="whoami" hidden>
+    <span class="name" id="whoami-name"></span>
+    <span class="where" id="whoami-school"></span>
+    <span class="grow"></span>
+    <button type="button" id="signout">Sign out</button>
+  </div>
+
+  <div class="banner demo" id="demo-banner" hidden>
+    <span aria-hidden="true">●</span>
+    <div>
+      <strong>Demo mode</strong>
+      <p>Approving will not ring anybody.</p>
+    </div>
+  </div>
+
+  <div class="banner bad" id="error" hidden>
+    <span aria-hidden="true">!</span>
+    <div><strong id="error-title">Something went wrong</strong><p id="error-body"></p></div>
+  </div>
+
+  <div class="banner good" id="done" hidden>
+    <span aria-hidden="true">✓</span>
+    <div>
+      <strong>Confirmed</strong>
+      <p id="done-body"></p>
+    </div>
+  </div>
+
+  <div class="banner" id="warnings" hidden>
+    <span aria-hidden="true">→</span>
+    <div>
+      <strong>Worth a second look</strong>
+      <ul id="warning-list"></ul>
+    </div>
+  </div>
+
+  <h2 id="page-heading">Check the page</h2>
+  <p class="lede" id="page-lede">
+    The page itself is on the left and what Document AI read off it is on the
+    right. Read them against each other. Fix any word that came out wrong —
+    whatever you confirm is what each child will be read, and what every word
+    is scored against.
+  </p>
+
+  <section class="card">
+    <header>
+      <h3 id="book-heading">The page</h3>
+      <span class="muted" id="page-where"></span>
+    </header>
+
+    <div class="side-by-side">
+      <div>
+        <!-- A photographed page comes back as the photograph; a page of a PDF
+             comes back as that one page, which the browser renders itself. No
+             library, and nothing of the rest of the book is sent. -->
+        <object class="page-image" id="page-image" data="" type="application/pdf">
+          <div class="page-image-missing" id="page-missing">
+            This page cannot be shown here. Check the words against your own
+            copy of the book before you confirm.
+          </div>
+        </object>
+      </div>
+
+      <div>
+        <label for="passage">The words on the page</label>
+        <textarea id="passage" class="passage-edit" spellcheck="false"
+                  aria-describedby="passage-help"></textarea>
+        <p class="muted" id="passage-help">
+          One word per word, as it is printed. Leave out the page number, the
+          heading and the exercises — a child reads only the passage.
+        </p>
+        <div class="confirm-state">
+          <span><b id="word-count">0</b> words</span>
+          <span id="edited-note" hidden>edited from what was read</span>
+          <span class="grow"></span>
+          <button type="button" id="reset" hidden>Put the original text back</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="row">
+      <button type="button" class="primary big" id="confirm">
+        Confirm this page
+      </button>
+      <span class="muted" id="confirm-state"></span>
+    </div>
+    <p class="muted">
+      Confirming does not call anybody. It records that you have read this page,
+      and only then can the calls be scheduled on the next screen.
+    </p>
+  </section>
+</main>
+
+<script src="static-demo.js"></script>
+<script src="app.js"></script>
+<script>
+/* The confirm screen: the one step between a page Document AI read and a class
+   of children reading it aloud.
+
+   Nothing here places a call and nothing here schedules one. All it does is
+   save the text as she has checked it, and record that she checked it. */
+
+const runId = params().get('run');
+const passageBox = document.getElementById('passage');
+const confirmButton = document.getElementById('confirm');
+
+/** What Document AI first read, so "put the original back" means something. */
+let originalText = '';
+
+function countWords(text) {
+  return text.trim() ? text.trim().split(/\s+/).length : 0;
+}
+
+/** Keep the word count and the "edited" note true as she types. */
+function refreshState() {
+  const text = passageBox.value;
+  document.getElementById('word-count').textContent = countWords(text);
+  const edited = text.trim() !== originalText.trim();
+  document.getElementById('edited-note').hidden = !edited;
+  document.getElementById('reset').hidden = !edited;
+}
+
+passageBox.addEventListener('input', refreshState);
+
+document.getElementById('reset').addEventListener('click', () => {
+  passageBox.value = originalText;
+  refreshState();
+  passageBox.focus();
+});
+
+document.getElementById('signout').addEventListener('click', signOut);
+
+async function load() {
+  if (!runId) {
+    showError('Nothing to check', 'Open this screen from your own page.');
+    return;
+  }
+
+  await showWhoAmI();
+
+  let plan;
+  try {
+    plan = await getJSON(`/api/runs/${runId}`);
+  } catch (err) {
+    showError('That page could not be loaded', err);
+    return;
+  }
+
+  showDemoBanner(plan.demo);
+
+  const run = plan.run || {};
+  const book = run.book_name || 'the textbook';
+  document.getElementById('book-heading').textContent = book;
+  document.getElementById('page-where').textContent =
+    `${plan.class.label} · page ${run.page}`;
+  document.getElementById('page-heading').textContent =
+    `Check page ${run.page} of ${book}`;
+
+  originalText = plan.extracted_text || plan.passage_text || '';
+  passageBox.value = plan.passage_text || originalText;
+  refreshState();
+
+  /* Anything the reading itself flagged - a page only part of which is in the
+     class's own script, say - is shown before she starts reading it. */
+  if (plan.notes && plan.notes.length) {
+    fillList(document.getElementById('warning-list'), plan.notes);
+    document.getElementById('warnings').hidden = false;
+  }
+
+  /* The page image. A run planned off a book in textbooks.json has none, and
+     the <object> falls back to the line inside it. */
+  if (run.upload_id) {
+    document.getElementById('page-image').data = `/api/runs/${runId}/page-view`;
+  } else {
+    document.getElementById('page-image').removeAttribute('data');
+  }
+
+  /* Already confirmed - she has come back to this screen. Say so, and let her
+     confirm again with a correction if she spots one. */
+  if (plan.confirmed) {
+    document.getElementById('done-body').textContent =
+      `This page was confirmed on ${plan.confirmed_at}. You can correct a word `
+      + `and confirm it again until the calls are approved.`;
+    document.getElementById('done').hidden = false;
+    confirmButton.textContent = 'Confirm the corrected page';
+  }
+}
+
+confirmButton.addEventListener('click', async () => {
+  hideError();
+  document.getElementById('done').hidden = true;
+  const text = passageBox.value.trim();
+  if (!text) {
+    showError('There is nothing to confirm',
+      'Type the words on the page, or go back and read the page again.');
+    return;
+  }
+
+  confirmButton.disabled = true;
+  document.getElementById('confirm-state').textContent = 'Saving…';
+  try {
+    const result = await postJSON(`/api/runs/${runId}/confirm`,
+      { passage_text: text });
+    document.getElementById('done-body').textContent =
+      `${result.word_count} words, confirmed by ${result.confirmed_by}`
+      + (result.edited ? ', with your corrections.' : '.')
+      + ' Now check who will be called.';
+    document.getElementById('done').hidden = false;
+    /* Straight on to the approval screen: confirming is the step before it,
+       never the end of the journey. */
+    location.href = `approve.html?run=${runId}`;
+  } catch (err) {
+    showError('That page could not be confirmed', err);
+    document.getElementById('confirm-state').textContent = '';
+    confirmButton.disabled = false;
+  }
+});
+
+load();
+</script>
+</body>
+</html>

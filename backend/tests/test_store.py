@@ -135,6 +135,8 @@ def test_a_reading_cannot_be_opened_for_a_child_without_consent(db, class_id):
         page=32,
         passage_text="एक दो तीन",
         call_at="2026-12-26T19:00",
+        # A run made straight in a test has no screen to press Confirm on.
+        confirmed=True,
     )
 
     with pytest.raises(ConsentMissing):

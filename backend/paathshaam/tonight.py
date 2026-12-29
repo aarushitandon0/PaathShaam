@@ -36,7 +36,9 @@ from .config import REPO_ROOT, MissingAPIKey, ScoringConfig
 from .doc_ai import PdfError
 from .passage import extract_passage
 from .sarvam_client import SarvamCallFailed
+from .bookshelf import PassageRefused, check_passage, read_page
 from .store import (
+    PageNotInBook,
     SchoolClass,
     StoreError,
     children_to_call,
@@ -44,6 +46,7 @@ from .store import (
     find_class,
     get_class,
     get_run,
+    get_textbook_upload,
     list_children,
 )
 from .textbooks import (
@@ -89,6 +92,14 @@ class Plan:
     not_called: list[Any]
     notes: list[str]
     demo: bool
+    #: The book the page was read out of, as she will see it named.
+    book_name: str = ""
+    #: Her own uploaded book, when the page came off her shelf rather than the
+    #: owner's.  ``None`` for a book from ``textbooks.json``.
+    upload_id: int | None = None
+    #: Whether a teacher has already read this page and confirmed it.  A plan
+    #: made from her own screen is never confirmed: that is the next screen.
+    confirmed: bool = True
 
     @property
     def word_count(self) -> int:
@@ -103,6 +114,9 @@ class Plan:
             "passage_text": self.passage_text,
             "passage_source": self.passage_source,
             "passage_is_sample": self.passage_source.startswith(SOURCE_SAMPLE),
+            "book_name": self.book_name,
+            "upload_id": self.upload_id,
+            "confirmed": self.confirmed,
             "word_count": self.word_count,
             "to_call": [child.to_dict() for child in self.to_call],
             "not_called": [child.to_dict() for child in self.not_called],
@@ -111,11 +125,20 @@ class Plan:
 
 
 def _resolve_class(
-    connection: sqlite3.Connection, request: TeacherRequest
+    connection: sqlite3.Connection,
+    request: TeacherRequest,
+    teacher_id: int | None = None,
 ) -> SchoolClass:
-    """The class she named, or a readable error naming what is on the register."""
+    """The class she named, or a readable error naming what is on the register.
+
+    With ``teacher_id`` the search stays inside her own register, so one
+    teacher saying "Class 3B" can never reach another teacher's Class 3B.
+    """
     school_class = find_class(
-        connection, class_number=request.class_number, section=request.section
+        connection,
+        class_number=request.class_number,
+        section=request.section,
+        teacher_id=teacher_id,
     )
     if school_class is not None:
         return school_class
@@ -206,11 +229,20 @@ def plan_tonight(
     textbooks_dir: Path = DEFAULT_TEXTBOOKS_DIR,
     demo: bool = False,
     understand: Any = understand_text,
+    teacher_id: int | None = None,
+    confirmed: bool = True,
 ) -> Plan:
     """Turn one sentence into a draft run. Places no calls.
 
     `understand` is injectable so the whole flow can be tested with a fake
     Sarvam 105B and no API key.
+
+    This is the **shelf** route: the page comes from a PDF the owner dropped in
+    ``/textbooks``, which is how the command line tools and the demo export
+    plan an evening.  ``confirmed`` defaults to true here because those callers
+    have no screen to press Confirm on; the teacher's own screen goes through
+    :func:`plan_from_form`, which leaves the draft unconfirmed until she has
+    read the page.
     """
     config = config or ScoringConfig.from_env()
     notes: list[str] = []
@@ -228,7 +260,7 @@ def plan_tonight(
             f"Sarvam 105B could not read that sentence: {exc}", transcript=sentence
         ) from exc
 
-    school_class = _resolve_class(connection, request)
+    school_class = _resolve_class(connection, request, teacher_id)
     notes.extend(request.notes)
     if request.defaults_used:
         notes.append("filled in by the app: " + "; ".join(request.defaults_used))
@@ -273,8 +305,10 @@ def plan_tonight(
         book_id=book_id,
         language_code=language_code,
         passage_source=passage_source,
+        extracted_text=passage_text,
         transcript=request.transcript,
         demo=demo,
+        confirmed=confirmed,
         notes=notes,
     )
 
@@ -296,15 +330,17 @@ def plan_tonight(
     )
 
 
-def plan_for_run(connection: sqlite3.Connection, run_id: int) -> dict[str, Any]:
+def plan_for_run(
+    connection: sqlite3.Connection, run_id: int, teacher_id: int | None = None
+) -> dict[str, Any]:
     """The approval screen's data for a run that was planned earlier.
 
     The same shape :meth:`Plan.to_dict` produces, rebuilt from the store, so a
     reloaded page shows exactly what was planned - including who will not be
     called and why.
     """
-    run = get_run(connection, run_id)
-    school_class = get_class(connection, run.class_id)
+    run = get_run(connection, run_id, teacher_id)
+    school_class = get_class(connection, run.class_id, teacher_id)
     to_call = children_to_call(connection, run.class_id)
     everyone = list_children(connection, run.class_id)
     calling_ids = {child.id for child in to_call}
@@ -321,8 +357,13 @@ def plan_for_run(connection: sqlite3.Connection, run_id: int) -> dict[str, Any]:
         "demo": run.demo,
         "class": school_class.to_dict(),
         "passage_text": run.passage_text,
+        "extracted_text": run.extracted_text,
         "passage_source": run.passage_source,
         "passage_is_sample": run.passage_source.startswith(SOURCE_SAMPLE),
+        "book_name": run.book_name,
+        "upload_id": run.upload_id,
+        "confirmed": run.confirmed,
+        "confirmed_at": run.confirmed_at,
         "word_count": len(run.passage_text.split()),
         "call_date": call_date,
         "to_call": [child.to_dict() for child in to_call],
@@ -333,9 +374,141 @@ def plan_for_run(connection: sqlite3.Connection, run_id: int) -> dict[str, Any]:
     }
 
 
+#: What ``run.passage_source`` says for a page off the teacher's own shelf.
+SOURCE_UPLOAD = "upload"
+
+
+def plan_from_form(
+    connection: sqlite3.Connection,
+    *,
+    teacher_id: int,
+    class_id: int,
+    upload_id: int,
+    page: int,
+    call_at: str,
+    config: ScoringConfig | None = None,
+    client: Any | None = None,
+    subject: str = "",
+    transcript: str = "",
+    demo: bool = False,
+    refresh: bool = False,
+) -> Plan:
+    """Set tonight's reading from the form: this class, this book, this page.
+
+    This is the route the teacher's own screen takes.  It does four things in
+    order, and stops at the first one that will not do:
+
+    1. The class has to be **hers**, which :func:`paathshaam.store.get_class`
+       checks, and the book has to be on **that class's** shelf.
+    2. The page number has to be **in the book**, which is checked against the
+       PDF's own length before anything is uploaded, so a wrong page number
+       never costs a page of Document AI.
+    3. **Document AI Parse** reads that one page.
+    4. :func:`paathshaam.bookshelf.check_passage` refuses a page that is empty,
+       far too short, or in the wrong language for this class.
+
+    What it returns is an **unconfirmed** draft.  No call can be scheduled for
+    it until she has read the page beside the text and pressed Confirm:
+    :func:`paathshaam.store.approve_run` refuses an unconfirmed run outright.
+    """
+    config = config or ScoringConfig.from_env()
+    school_class = get_class(connection, class_id, teacher_id)
+    upload = get_textbook_upload(connection, upload_id, teacher_id)
+    if upload.class_id != school_class.id:
+        raise PlanningFailed(
+            f'"{upload.book_name}" is not on {school_class.label}\'s shelf',
+            hint="Upload the book for this class, or pick one of its own books.",
+        )
+    if page < 1:
+        raise PlanningFailed(
+            f"{page} is not a page number",
+            hint="Type the number printed on the page, for example 32.",
+        )
+
+    try:
+        read = read_page(
+            connection, upload, page, config, client=client, refresh=refresh
+        )
+    except PageNotInBook as exc:
+        raise PlanningFailed(
+            str(exc),
+            hint=(
+                "Type a page number that is in this book, or upload the right "
+                "book for this class."
+            ),
+        ) from exc
+    except (PdfError, MissingAPIKey) as exc:
+        raise PlanningFailed(str(exc)) from exc
+    except SarvamCallFailed as exc:
+        raise PlanningFailed(
+            f"Document AI could not read page {page}: {exc}"
+        ) from exc
+
+    try:
+        notes = check_passage(
+            read.text,
+            language_code=upload.language_code or school_class.language_code,
+            printed_page=page,
+            book_name=f'"{upload.book_name}"',
+            subject=subject or upload.subject,
+        )
+    except PassageRefused as exc:
+        # Refused, and deliberately not saved: a page that cannot be read to a
+        # class should not sit in her history looking like an evening.
+        raise PlanningFailed(str(exc), hint=exc.hint) from exc
+
+    notes.extend(read.notes)
+    run_id = create_run(
+        connection,
+        class_id=school_class.id,
+        page=page,
+        passage_text=read.text,
+        extracted_text=read.text,
+        call_at=call_at,
+        subject=subject or upload.subject,
+        book_name=upload.book_name,
+        upload_id=upload.id,
+        language_code=upload.language_code or school_class.language_code,
+        passage_source=SOURCE_UPLOAD,
+        transcript=transcript,
+        demo=demo,
+        confirmed=False,
+        notes=notes,
+    )
+
+    to_call = children_to_call(connection, school_class.id)
+    everyone = list_children(connection, school_class.id)
+    calling_ids = {child.id for child in to_call}
+
+    return Plan(
+        run_id=run_id,
+        school_class=school_class,
+        request=TeacherRequest(
+            class_number=school_class.class_number,
+            page=page,
+            call_at=datetime.fromisoformat(call_at),
+            section=school_class.section,
+            subject=subject or upload.subject,
+            language_code=upload.language_code or school_class.language_code,
+            transcript=transcript,
+        ),
+        passage_text=read.text,
+        passage_source=SOURCE_UPLOAD,
+        to_call=to_call,
+        not_called=[c for c in everyone if c.id not in calling_ids],
+        notes=notes,
+        demo=demo,
+        book_name=upload.book_name,
+        upload_id=upload.id,
+        confirmed=False,
+    )
+
+
 __all__ = [
     "Plan",
     "PlanningFailed",
+    "SOURCE_UPLOAD",
+    "plan_from_form",
     "SOURCE_SAMPLE",
     "SOURCE_TEXTBOOK",
     "plan_for_run",

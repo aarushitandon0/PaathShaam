@@ -6,6 +6,13 @@
  * textbook page can never be read as markup.
  */
 
+/** Where the sign-in screen is.
+ *
+ * `/login` on a served app. The static demo has no server and no routes, so
+ * `static-demo.js` sets `window.PAATHSHAAM_LOGIN_URL` to `login.html` before
+ * this file loads, and everything that sends her to sign in follows it. */
+const LOGIN_URL = window.PAATHSHAAM_LOGIN_URL || '/login';
+
 /** The ?run= and ?child= on the current URL. */
 function params() {
   return new URLSearchParams(location.search);
@@ -235,4 +242,53 @@ function recordOnce(button, stateElement, { onBlob, idle, stop, listening }) {
       showError('The microphone could not be opened', err);
     }
   });
+}
+
+/* ---------------------------------------------------------------- */
+/* Who is signed in                                                   */
+/* ---------------------------------------------------------------- */
+
+/** Fill in the "signed in as" strip, and send her to sign in if she is not.
+ *
+ * Every teacher screen calls this first. The server already redirects a
+ * signed-out browser asking for the page itself, so this is the second line of
+ * the same rule: it catches a session that ran out while the tab was open,
+ * which otherwise shows as a screenful of failed fetches.
+ *
+ * Returns the teacher, or null when she has been sent away.
+ */
+async function showWhoAmI({ redirect = true } = {}) {
+  let me = null;
+  try {
+    me = await getJSON('/api/auth/me');
+  } catch (err) {
+    return null;
+  }
+  if (!me.signed_in) {
+    if (redirect) {
+      location.href = `${LOGIN_URL}?next=${encodeURIComponent(
+        location.pathname + location.search)}`;
+    }
+    return null;
+  }
+
+  const strip = document.getElementById('whoami');
+  if (strip) {
+    const name = document.getElementById('whoami-name');
+    const school = document.getElementById('whoami-school');
+    if (name) { name.textContent = me.teacher.display_name; }
+    if (school) { school.textContent = me.teacher.school_name; }
+    strip.hidden = false;
+  }
+  return me.teacher;
+}
+
+/** Sign out, and land on the sign-in page saying so. */
+async function signOut() {
+  try {
+    await postJSON('/api/auth/signout', {});
+  } catch (err) {
+    /* Even if the request fails the cookie may be gone; go anyway. */
+  }
+  location.href = `${LOGIN_URL}?signed-out=1`;
 }

@@ -13,9 +13,93 @@
  *    phase, so the page's own listener never runs at all.
  */
 
+/* The served app sends a signed-out teacher to /login and back to /app; a
+ * static host has no routes, only files, so app.js is told the file names.
+ * This has to run before app.js, and the export puts it there. */
+window.PAATHSHAAM_LOGIN_URL = 'login.html';
+window.PAATHSHAAM_APP_URL = 'app.html';
+
 (function () {
   const RUN = 1;
   const CLASS = 1;
+
+  /* The static demo's sign-in. There is no server and no session: this
+   * remembers one flag in sessionStorage so that the screens behave the way
+   * they do behind a real sign-in, and accepts the demo account only. */
+  const DEMO_EMAIL = 'demo@paathshaam.app';
+  const DEMO_PASSWORD = 'paathshaam-demo';
+  const SIGNED_IN_KEY = 'paathshaam-demo-signed-in';
+
+  const DEMO_TEACHER = {
+    id: 1,
+    email: DEMO_EMAIL,
+    name: 'Sunita madam',
+    display_name: 'Sunita madam',
+    school_name: 'Zilla Parishad School',
+    classes_taught: 'Class 3B, Class 4A',
+    language_code: 'hi-IN',
+    default_call_time: '19:00',
+    is_demo: true,
+  };
+
+  function signedIn() {
+    try { return sessionStorage.getItem(SIGNED_IN_KEY) === '1'; }
+    catch (err) { return false; }
+  }
+
+  function setSignedIn(on) {
+    try {
+      if (on) { sessionStorage.setItem(SIGNED_IN_KEY, '1'); }
+      else { sessionStorage.removeItem(SIGNED_IN_KEY); }
+    } catch (err) { /* A browser with no storage still gets the screens. */ }
+  }
+
+  function json(payload, status) {
+    return Promise.resolve(new Response(JSON.stringify(payload), {
+      status: status || 200,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+  }
+
+  /** The four sign-in routes, answered without a server. */
+  function answerAuth(pathname, method, init) {
+    if (pathname === '/api/auth/me') {
+      return json(signedIn()
+        ? { signed_in: true, teacher: DEMO_TEACHER }
+        : { signed_in: false, teacher: null });
+    }
+    if (pathname === '/api/auth/demo-account') {
+      return json({ exists: true });
+    }
+    if (pathname === '/api/auth/signout') {
+      setSignedIn(false);
+      return json({ signed_in: false });
+    }
+    if (pathname === '/api/auth/signup') {
+      return json({ detail: {
+        error: 'this demo cannot make an account',
+        hint: 'There is no server here. Sign in with the demo account instead: '
+          + DEMO_EMAIL,
+      } }, 405);
+    }
+    if (pathname === '/api/auth/signin') {
+      let body = {};
+      try { body = JSON.parse((init && init.body) || '{}'); } catch (err) { }
+      /* Only the demo account, and the demo password is printed on the page
+         itself, so nothing here is a secret and nothing here is checked
+         against a real one. */
+      if (body.email === DEMO_EMAIL && body.password === DEMO_PASSWORD) {
+        setSignedIn(true);
+        return json({ teacher: DEMO_TEACHER, signed_in: true });
+      }
+      return json({ detail: {
+        error: 'this demo signs in to the demo account only',
+        hint: 'Press "Fill in the demo login" above. Never type a real '
+          + 'password into a demo.',
+      } }, 401);
+    }
+    return null;
+  }
 
   /* Which file in data/ answers which route. */
   const ROUTES = [
@@ -23,6 +107,7 @@
     [/^\/api\/classes$/, () => 'classes.json'],
     [/^\/api\/classes\/(\d+)\/children$/, (m) => `class-${m[1]}-children.json`],
     [/^\/api\/classes\/(\d+)\/register$/, (m) => `class-${m[1]}-register.json`],
+    [/^\/api\/classes\/(\d+)\/books$/, (m) => `class-${m[1]}-books.json`],
     [/^\/api\/runs$/, () => 'runs.json'],
     [/^\/api\/runs\/(\d+)\/report$/, (m) => `run-${m[1]}-report.json`],
     [/^\/api\/runs\/(\d+)\/children\/(\d+)$/, (m) => `run-${m[1]}-child-${m[2]}.json`],
@@ -46,6 +131,10 @@
       return realFetch(input, init);
     }
     const method = ((init && init.method) || 'GET').toUpperCase();
+
+    const auth = answerAuth(url.pathname, method, init);
+    if (auth) { return auth; }
+
     const file = fileFor(url.pathname);
     if (method !== 'GET' || !file) {
       /* Nothing in this demo writes, so a POST or DELETE is refused in the
@@ -94,6 +183,20 @@
       + 'anything changes. This demo uses no microphone.', '', ''],
     ['#register-confirm', 'In the real app this writes the correction into the '
       + 'row. This demo changes no data.', '', ''],
+    ['#read-page', 'In the real app this has Document AI read that one page '
+      + 'out of the uploaded textbook, and then shows it to you beside the '
+      + 'text so you can check every word before anything is called. This '
+      + 'demo shows one page that was already read.',
+      `confirm.html?run=${RUN}`, 'See the page that was read'],
+    ['#confirm', 'In the real app this records that you have read this page, '
+      + 'and only then can the calls be scheduled. This demo changes no data.',
+      `approve.html?run=${RUN}`, 'See who would be called'],
+    ['#save-profile', 'In the real app this saves your name and your school, '
+      + 'which are what the call says out loud on every evening. This demo '
+      + 'changes no data.', '', ''],
+    ['#book-file', 'In the real app the textbook PDF is uploaded once and any '
+      + 'page of it can be set as tonight’s reading. This demo uploads '
+      + 'nothing.', '', ''],
     ['#register-save', 'In the real app this saves the checked rows as '
       + 'children, every one of them with no consent. This demo changes no '
       + 'data.', '', ''],

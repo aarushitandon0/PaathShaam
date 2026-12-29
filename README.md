@@ -286,7 +286,141 @@ flowchart LR
 
 ---
 
-## The four screens
+## Signing in
+
+Every teacher page and every API route needs a signed-in teacher, and **a
+teacher only ever sees her own classes and children**. A class belongs to one
+teacher, and every child, evening and reading is reached through a class, so
+that one column is what keeps one register out of another.
+
+A teacher signs up with an email and a password. The password is stored only as
+a **bcrypt hash** — nothing in Paathshaam writes, logs or returns a plain
+password — and signing in sets one session cookie whose value is *not* what the
+database holds: the row is keyed by a SHA-256 of it, so a copy of
+`paathshaam.db` cannot be used to sign in as anybody. Signing out deletes the
+row.
+
+Asking for a class that is not hers is answered **“there is no class 7 on your
+register”**, never “that is not yours”, because the second wording would itself
+be a fact about somebody else. A wrong email and a wrong password get the same
+answer, for the same reason.
+
+The rule is checked against the app's own route table rather than a hand-written
+list: [`test_auth.py`](backend/tests/test_auth.py) walks every route under
+`/api/`, fails if one of them lacks the sign-in dependency, and then calls each
+one with no cookie at all and fails if it answers anything but 401. A route
+added next week is covered by that test the day it is written. The only
+exceptions are the sign-in routes themselves and `/call-webhook`, which is
+Sarvam's and carries its own token instead.
+
+### The test account
+
+A ready account, seeded with Sunita madam's demo class:
+
+| | |
+|---|---|
+| **email** | `demo@paathshaam.app` |
+| **password** | `paathshaam-demo` |
+
+Made by `python -m paathshaam.seed`, which prints these two lines. That password
+is a **published credential, not a secret**: it opens an account holding four
+made-up children on reserved placeholder numbers that nothing in this app can
+dial, and it is bcrypt-hashed like any other. Set `PAATHSHAAM_DEMO_PASSWORD` in
+`.env` to change it. A real school never runs the seed — teachers sign
+themselves up — and in a real deployment every child's name, every parent's
+number and every reading sits behind that teacher's own login, on HTTPS with
+`PAATHSHAAM_COOKIE_SECURE=1`.
+
+The [live demo](https://paathshaam.vercel.app) has no backend at all, so it
+carries a sign-in screen that signs into that one demo account and nothing else,
+clearly labelled, with the login filled in by a button. Nobody should type a
+real password into it, and it tells them so.
+
+---
+
+## Her details
+
+Her name, her school, the classes she teaches, the language the calls are
+spoken in, and the time they usually go out, at the top of her own page and
+editable there.
+
+Her name and her school are not decoration: they are the greeting variables the
+agent says out loud — *“Sunita madam from Zilla Parishad School”* — so saving
+her profile writes them onto her classes, which is where
+`calls.agent_variables_for` reads them from. The call time is what tonight's
+form fills itself in with.
+
+---
+
+## The textbook, the page, and the confirm step
+
+### She uploads the textbook once
+
+On each class she uploads that class's textbook **PDF**, or, for a book she has
+no PDF of, a **photograph of the one page** she wants read. Document AI Parse
+accepts PDF, JPEG, PNG and TIFF, so a photo straight off her phone is posted as
+it is, and `auto_orient` turns a page held sideways upright.
+
+Nothing is read off it on upload and no page is paid for: the file is checked,
+a PDF's length counted with pypdf, and it goes on the shelf. If the PDF is a
+chapter downloaded from ncert.nic.in that begins at printed page 28, she says
+so once, and from then on *page 32* means the page she and the child both see.
+
+Unlike the register photo, this file is **kept** — it is a printed schoolbook
+page, with no child's name and no number on it, and it has to stay because the
+page is shown back to her to check and because tomorrow's page is in the same
+book. It is git-ignored: an NCERT or state-board PDF is not ours to
+redistribute.
+
+### She picks the page
+
+She picks the class, the book and the page number. Saying *“Class 3B, page 32”*
+still works, and Sarvam 105B still reads it — but it now only **fills in that
+same form** for her to check. Nothing is read, saved or called until she presses
+the button herself.
+
+That one page is cut out of the PDF and read by Document AI Parse. The same page
+is never read twice: the parsed blocks are cached per book and page, keyed by
+the SHA-256 of the bytes that were actually sent.
+
+### She confirms it — the safety step
+
+Before any call is scheduled she is shown **the page itself beside the text that
+was read off it**, with the book's name and the page number. A photographed page
+is the photograph; a page of a PDF is that one page, which the browser renders
+on its own. She can correct any word, and then presses **Confirm**.
+
+Only confirmed text becomes `passage_text`. From that moment it is what the call
+reads out, what every word is scored against, and what her morning list shows.
+What Document AI first read stays beside it in `extracted_text`, so the two can
+always be compared, and a correction is noted on the evening by name.
+
+**Calls cannot be scheduled for a passage that is not confirmed.** That is
+enforced in `store.approve_run` — beside the consent rule, at the one place
+every call path goes through — so no route, command-line tool or background task
+can get round it. Who confirmed it, and when, are stored.
+
+Four things block a page outright, each with a sentence saying plainly what is
+wrong:
+
+| What is wrong | What she is told |
+|---|---|
+| the page number is not in the PDF | “page 999 is not in this PDF, which runs from page 1 to page 40” — and this is checked **before anything is uploaded**, so a wrong page number never costs a page of Document AI |
+| the page came back empty | “page 32 came back with no text on it” — a page that is all picture, or a scan too faint to read |
+| the page came back very short | “only 2 words on it, which is too little for a child to read and be scored on” — a contents page or a chapter title reads like this |
+| the page is not in the class's language | “18% of its words are in Devanagari, and most of it is in Latin” — a Hindi class handed a page of the English reader |
+
+The language check is a share, not a rule of thumb: a real reader page carries
+the odd English word and a numeral or two, and a page is not the wrong language
+for having *NCERT* printed on it. Between “fine” and “wrong book” there is a
+third answer, *look at this before you confirm*.
+
+The same checks run again on the text she **edited**, because an edit can empty
+a page as surely as a bad scan can.
+
+---
+
+## The screens
 
 The teacher's screens and the landing page share one palette, one set of
 typefaces and the same four word colours, so the page that explains Paathshaam
@@ -294,27 +428,39 @@ and the page she works in are visibly the same thing. Every colour, typeface and
 the paper grain itself are custom properties at the top of
 [`frontend/app.css`](frontend/app.css).
 
-### 1. Tonight's page, at `/app`
+### 1. Sign in, at `/login`
 
-She presses the microphone once and says the class and the page, or types it.
+Email and password, or a new account. The one teacher screen that does not need
+a session, because it is how one is got.
+
+### 2. Tonight's page, at `/app`
+
+Her details at the top. She presses the microphone once and says the class and
+the page, or types it, and checks the form it fills in.
 
 ![Tonight's page: a microphone button, a sentence box, the register and the last few evenings](docs/images/screen-tonight.png)
 
-### 2. The class list, at `class.html?class=1`
+### 3. The class list, at `class.html?class=1`
 
-The register read off a photograph, and who may be called. Nothing on this
-screen can give a child consent.
+The class's textbook shelf, the register read off a photograph, and who may be
+called. Nothing on this screen can give a child consent.
 
 ![The class list: the register card, the consent card, and four children with their consent state](docs/images/screen-class.png)
 
-### 3. Check and approve, at `approve.html?run=1`
+### 4. Check the page, at `confirm.html?run=1`
+
+The page itself beside the text that was read off it. Every word is hers to
+correct, and **nothing can be scheduled until she has confirmed it**.
+
+### 5. Check and approve, at `approve.html?run=1`
 
 The page, the time, and exactly who will be called and who will not. **This is
-the only screen in the app that can place a call.**
+the only screen in the app that can place a call**, and it refuses a page nobody
+has confirmed.
 
 ![The approval screen: the passage, who will be called, and who will not and why](docs/images/screen-approve.png)
 
-### 4. This morning, at `report.html?run=1`
+### 6. This morning, at `report.html?run=1`
 
 One row per child, the ones who need help at the top. Tapping a child opens
 their own notebook page, with every word marked and the red pen round the words
@@ -470,7 +616,7 @@ This section describes the project honestly as of this commit.
 
 ### Built and running against the live Sarvam APIs
 
-- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, all of it covered by unit tests that need no key (649 across the whole suite).
+- **The scoring engine:** splitting out the caller's channel, converting to 8 kHz mono, Saaras batch transcription in verbatim mode with keyterms and word timestamps, Mayura normalisation, Needleman-Wunsch word alignment, the unsure rule and words correct per minute, all of it covered by unit tests that need no key (735 across the whole suite).
 - **Tonight's page:** Sarvam 105B reading the teacher's sentence, Document AI Parse on the real NCERT PDF, and cleanup that removes headers, page furniture and exercises from the page.
 - **The register photo:** Document AI Extract with its per-field confidence, checks on each row, spoken corrections, and a save that creates every child with no consent.
 - **Placing calls:** instant outbound calls and campaigns are both built against the live APIs, along with downloading and scoring each recording when the webhook arrives.
@@ -529,19 +675,25 @@ cp .env.example .env            # on Windows: copy .env.example .env
 # add your key from https://dashboard.sarvam.ai to .env as SARVAM_API_KEY
 
 cd backend
-python -m paathshaam.seed       # creates the demo class, Class 3B
-python -m pytest                # 649 tests, no key or network needed
+python -m paathshaam.seed       # the demo account and its class, Class 3B;
+                                # prints the login
+python -m pytest                # 735 tests, no key or network needed
 uvicorn paathshaam.api:app --reload --port 8000
 ```
 
-Then open <http://127.0.0.1:8000>.
+Then open <http://127.0.0.1:8000> and sign in as `demo@paathshaam.app` with
+`paathshaam-demo`, which is what the seed prints.
 
 | Address | What it is |
 |---|---|
 | `/` | the landing page: what Paathshaam is |
-| `/app` | the teacher's own page, where she says tonight's page |
+| `/login` | sign in, or make an account |
+| `/app` | the teacher's own page, where she sets tonight's page |
 | `/demo` | a shortcut straight to the demo class's morning list |
 | `/docs` | the API, as FastAPI documents it |
+
+Every page but the first two sends a signed-out browser to `/login`, and every
+route under `/api/` answers 401 without a session.
 
 The landing page's libraries and typefaces (GSAP, ScrollTrigger, SplitText,
 Lenis and the Google Fonts it uses) are committed under

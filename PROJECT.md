@@ -20,7 +20,7 @@ A phone call is used because it reaches every home, whether the family has a sma
 
 ## The core loop
 
-1. **The teacher says the page.** On her one page she presses the microphone and says "Class 3B, page 32". Sarvam 105B turns that into the class and page, Document AI pulls the passage from the official textbook PDF, and she checks it and presses "Call tonight".
+1. **The teacher says the page.** She signs in, picks the class, the book she has uploaded and the page — or presses the microphone and says "Class 3B, page 32", which Sarvam 105B turns into that same form for her to check. Document AI pulls the passage from the textbook PDF, she is shown **the page itself beside the text** and corrects any word, and only the text she confirms is read to the children or scored against.
 2. **Every child gets a call and reads.** A Sarvam Voice Agents campaign calls each parent who agreed, in their language with a Bulbul voice, asks them to hand the phone to the child, and stays quiet while the child reads. Busy or unanswered lines are retried half an hour and an hour after the time she chose.
 3. **The call helps with the hard words.** When the child says they are done, the voice praises them by name and practises at most three of the words they found hard, one repeat each, then says goodbye. The words it practised come back as an output variable on the call.
 4. **The teacher gets a short list.** The child's side of the recording is cut where the agent starts speaking again after the reading, so only the reading is scored and never the practice. That part goes to Saaras in verbatim mode, the words are lined up against the page, and each word is marked right, wrong, skipped or unsure, with words correct per minute. Her list shows, per child, what the call practised, what has improved since, and an alert naming any word the help has not worked on yet.
@@ -35,7 +35,7 @@ A phone call is used because it reaches every home, whether the family has a sma
 1. **Done.** Scoring engine: phone-quality audio, Saaras verbatim transcript with timestamps, Mayura normalisation, word alignment, the "unsure" rule, words correct per minute.
 2. **Done.** Passage extraction from textbook PDFs with Document AI Parse, plus the shelf of textbooks and the page cache.
 3. **Done.** Evening calls with Voice Agents campaigns, the webhook, downloading the child's channel of each recording, and scoring it.
-4. **Done.** Register photo with Document AI Extract and a spoken correction, consent calls, and the teacher's four screens.
+4. **Done.** Register photo with Document AI Extract and a spoken correction, consent calls, and the teacher's screens.
 5. **Done.** A static public demo of the whole teacher flow, built from the real
    pipeline in demo mode by `backend/paathshaam/export_demo.py` and served from
    `demo-site/` on Vercel, with no backend and no calls.
@@ -45,11 +45,17 @@ A phone call is used because it reaches every home, whether the family has a sma
    page it appears on, and the teacher is alerted only after two evenings of
    practice have not worked. Unproven on a real call; see
    [METHODOLOGY.md](METHODOLOGY.md#8-honest-limits).
-7. **Next.** Demo video and submission.
+7. **Done.** Teacher sign-in, her profile, and the textbook upload with a
+   confirm step: every page and route needs a signed-in teacher and shows her
+   only her own classes; she uploads the class's textbook once and picks the
+   page; and the page itself is shown beside the extracted text, where she
+   corrects any word and confirms it. Only confirmed text is ever read to a
+   child or scored against, and `approve_run` refuses an unconfirmed page.
+8. **Next.** Demo video and submission.
 
 The whole loop runs: she says the page, every consented child is called, reads,
 and is helped with the words they found hard, and the next morning she gets a
-short list - with an alert only where the help has not worked. 649 tests run
+short list - with an alert only where the help has not worked. 735 tests run
 with no API key, no recordings, no textbook PDF and no phone line. What is still simulated,
 and the gaps found in Sarvam's docs, are set out honestly in
 [README.md](README.md#what-is-real-and-what-is-simulated).
